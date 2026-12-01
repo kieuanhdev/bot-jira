@@ -59,10 +59,22 @@ export async function getViolationsData(
       jiraUsername: { not: null },
       ...(allowedUserIds ? { id: { in: [...allowedUserIds] } } : {}),
     },
-    select: { id: true, displayName: true, jiraUsername: true },
+    select: { id: true, displayName: true, jiraUsername: true, role: true },
   });
+  // Admins, leads and project leaders are the ones reading this board; they are never listed.
+  const leaderIds = new Set(
+    (await prisma.projectMember.findMany({ where: { role: "leader" }, select: { userId: true } })).map(
+      (row) => row.userId
+    )
+  );
   const users = dbUsers
-    .filter((user) => !isExcludedLeaderboardUser(user.jiraUsername))
+    .filter(
+      (user) =>
+        user.role !== "admin" &&
+        user.role !== "lead" &&
+        !leaderIds.has(user.id) &&
+        !isExcludedLeaderboardUser(user.jiraUsername)
+    )
     .map((user) => ({
       id: user.id,
       displayName: user.displayName,
@@ -87,14 +99,9 @@ export async function getViolationsData(
               jiraKey: true,
               projectKey: true,
               summary: true,
-              type: true,
-              status: true,
               statusCategory: true,
               assigneeJira: true,
               dueDate: true,
-              statusChangedAt: true,
-              updatedAt: true,
-              points: true,
             },
             take: 5000,
           }),

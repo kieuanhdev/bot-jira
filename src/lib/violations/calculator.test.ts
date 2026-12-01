@@ -21,14 +21,9 @@ const issue = (over: Partial<ViolationIssue>): ViolationIssue => ({
   jiraKey: "EPM-1",
   projectKey: "EPM",
   summary: "Task",
-  type: "Task",
-  status: "In Progress",
   statusCategory: "indeterminate",
   assigneeJira: "an_mb",
   dueDate: null,
-  statusChangedAt: new Date("2026-12-10T01:00:00Z"),
-  updatedAt: null,
-  points: 3,
   ...over,
 });
 
@@ -49,7 +44,7 @@ describe("start date", () => {
       worklogFrom: "2026-11-25",
       worklogTo: "2026-12-01",
       today: "2026-12-02",
-      issues: [issue({ dueDate: new Date("2026-11-20T00:00:00Z"), statusChangedAt: new Date("2026-11-20T01:00:00Z") })],
+      issues: [issue({ dueDate: new Date("2026-11-20T00:00:00Z") })],
       loggedSeconds: new Map([["u1:2026-12-01", 8 * 3600]]),
     });
     expect(out).toHaveLength(0);
@@ -79,7 +74,7 @@ describe("calculateViolations", () => {
     expect(out).toHaveLength(0);
   });
 
-  it("reports overdue, stale and unestimated in-progress tasks", () => {
+  it("reports overdue tasks only, ignoring done and other people's tasks", () => {
     const out = calculateViolations({
       ...base,
       loggedSeconds: new Map([
@@ -88,35 +83,13 @@ describe("calculateViolations", () => {
       ]),
       issues: [
         issue({ jiraKey: "EPM-1", dueDate: new Date("2026-12-08T00:00:00Z") }),
-        issue({ jiraKey: "EPM-2", statusChangedAt: new Date("2026-12-01T01:00:00Z") }),
-        issue({ jiraKey: "EPM-3", points: null }),
-        issue({ jiraKey: "EPM-4", points: null, type: "Sub-task" }),
+        issue({ jiraKey: "EPM-2" }),
         issue({ jiraKey: "EPM-5", statusCategory: "done", dueDate: new Date("2026-12-01T00:00:00Z") }),
         issue({ jiraKey: "EPM-6", assigneeJira: "someone_else", dueDate: new Date("2026-12-01T00:00:00Z") }),
       ],
     });
     expect(out).toHaveLength(1);
-    expect(out[0].counts).toEqual({ overdue: 1, no_worklog: 0, stale: 1, no_estimate: 1 });
-    expect(out[0].total).toBe(3);
-    expect(out[0].level.id).toBe("tau_hoa_nhap_ma");
-  });
-
-  it("does not count a not-yet-started overdue task as stale or unestimated", () => {
-    const out = calculateViolations({
-      ...base,
-      loggedSeconds: new Map([
-        ["u1:2026-12-08", 8 * 3600],
-        ["u1:2026-12-09", 8 * 3600],
-      ]),
-      issues: [
-        issue({
-          statusCategory: "new",
-          points: null,
-          dueDate: new Date("2026-12-07T00:00:00Z"),
-          statusChangedAt: new Date("2026-12-01T00:00:00Z"),
-        }),
-      ],
-    });
-    expect(out[0].counts).toEqual({ overdue: 1, no_worklog: 0, stale: 0, no_estimate: 0 });
+    expect(out[0].counts).toEqual({ overdue: 1, no_worklog: 0 });
+    expect(out[0].items[0].jiraKey).toBe("EPM-1");
   });
 });

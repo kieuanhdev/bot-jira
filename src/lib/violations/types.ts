@@ -1,4 +1,4 @@
-export type ViolationKind = "overdue" | "no_worklog" | "stale" | "no_estimate";
+export type ViolationKind = "overdue" | "no_worklog";
 
 export type ViolationRange = "week" | "month";
 
@@ -11,7 +11,7 @@ export interface ViolationItem {
   projectKey: string | null;
   title: string;
   detail: string;
-  /** Overdue days, stale business days, or logged seconds on a short day. */
+  /** Overdue days or logged seconds on a short day. */
   amount: number;
   /** `YYYY-MM-DD` the violation refers to (due date, status-change date or work date). */
   date: string | null;
