@@ -156,13 +156,14 @@ export function evaluateWorklogPolicy(input: WorklogPolicyInput): PolicyViolatio
   if (!comment.trim()) {
     violations.push({
       code: "DESC_REQUIRED",
-      level: "block",
+      // Jira does not require a worklog comment, so a missing or short one never blocks.
+      level: "warn",
       message: "Mô tả worklog là bắt buộc.",
     });
   } else if (isGeneric(comment, phrases)) {
     violations.push({
       code: "DESC_GENERIC",
-      level: "block",
+      level: "warn",
       message: "Mô tả quá chung hoặc quá ngắn. Cần ít nhất 15 ký tự, 3 từ, và nói rõ việc đã làm.",
     });
   }
