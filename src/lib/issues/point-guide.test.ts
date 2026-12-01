@@ -38,3 +38,23 @@ describe("point guide", () => {
     expect(getPointGuide(undefined)).toBeNull();
   });
 });
+
+import { sizeHints } from "./point-guide";
+
+describe("sizeHints", () => {
+  it("suggests splitting an estimate above one day", () => {
+    expect(sizeHints({ originalSeconds: 9 * 3600 })[0]).toContain("tách thành sub-task");
+    expect(sizeHints({ originalSeconds: 8 * 3600 })).toEqual([]);
+  });
+
+  it("flags time far above the points baseline", () => {
+    // 1 point ~ 8h, 1.5x = 12h
+    expect(sizeHints({ points: 1, spentSeconds: 13 * 3600 })[0]).toContain("vượt xa mốc 1 điểm");
+    expect(sizeHints({ points: 1, spentSeconds: 12 * 3600 })).toEqual([]);
+    expect(sizeHints({ points: 1, spentSeconds: 10 * 3600, plannedSeconds: 3 * 3600 })).toHaveLength(1);
+  });
+
+  it("stays quiet without points", () => {
+    expect(sizeHints({ spentSeconds: 100 * 3600 })).toEqual([]);
+  });
+});

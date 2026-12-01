@@ -243,10 +243,14 @@ const ACTION_PARSERS: Record<Exclude<BulkActionKind, "update-fields">, ActionPar
     if (v.comment !== undefined && (typeof v.comment !== "string" || v.comment.length > MAX_WORKLOG_COMMENT_LENGTH)) {
       errors.push("log-work.value.comment is invalid or too long");
     }
+    if (v.adjustEstimate !== undefined && v.adjustEstimate !== "auto" && v.adjustEstimate !== "leave") {
+      errors.push("log-work.value.adjustEstimate must be auto or leave");
+    }
     return {
       kind: "log-work",
       value: {
         timeSpent: v.timeSpent.trim(),
+        ...(v.adjustEstimate === "auto" || v.adjustEstimate === "leave" ? { adjustEstimate: v.adjustEstimate } : {}),
         ...(typeof v.started === "string" ? { started: v.started } : {}),
         ...(typeof v.comment === "string" && v.comment.trim() ? { comment: v.comment.trim() } : {}),
       },

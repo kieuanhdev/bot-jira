@@ -7,6 +7,7 @@ import { ChevronDown, ClipboardCheck, Clock, GitCommitHorizontal, Plus, Sparkles
 import { api, getErrorMessage } from "@/lib/api-client";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { formatClock } from "@/lib/worklogs/policy";
+import { needsEvidenceNote } from "@/lib/worklogs/suggest";
 import { parseJiraDuration } from "@/lib/worklogs/schema";
 import type { SuggestionItem, SuggestionsPayload } from "@/lib/worklogs/suggestions";
 import { PageContainer } from "@/components/shared/page-container";
@@ -421,6 +422,7 @@ function LineCard({
   const planned = parseJiraDuration(line.timeSpent) ?? 0;
   const remaining = item?.estimate.remainingSeconds ?? null;
   const over = line.included && remaining != null && planned > remaining;
+  const evidenceGap = line.included && item != null && needsEvidenceNote(item.sources, planned);
 
   return (
     <div
@@ -550,6 +552,13 @@ function LineCard({
             </ul>
           ) : null}
         </div>
+      ) : null}
+
+      {evidenceGap ? (
+        <p className="rounded-md border border-warning/30 bg-warning/10 p-2 text-xs text-warning">
+          {formatClock(planned)} nhưng hôm nay chưa thấy commit, PR, chuyển trạng thái hay comment của bạn trên task này.
+          Nếu là họp, R&amp;D hoặc hỗ trợ, ghi rõ bằng chứng (tài liệu, kết quả, người liên quan) trong mô tả; Lead sẽ đối soát.
+        </p>
       ) : null}
 
       {over ? (

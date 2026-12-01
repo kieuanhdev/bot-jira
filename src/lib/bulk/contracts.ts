@@ -68,7 +68,7 @@ export type BulkAction =
   | { kind: "remove-labels"; value: string[] }
   | { kind: "set-points"; value: number | null }
   | { kind: "set-estimate"; value: string }
-  | { kind: "log-work"; value: { timeSpent: string; started?: string; comment?: string } }
+  | { kind: "log-work"; value: { timeSpent: string; started?: string; comment?: string; adjustEstimate?: "auto" | "leave" } }
   | { kind: "set-due-date"; value: string | null }
   | { kind: "set-priority"; value: string }
   | { kind: "set-epic"; value: string | null }
@@ -87,7 +87,7 @@ export type ActionParams = {
   priority?: string;
   points?: number | null;
   estimate?: string;
-  worklog?: { timeSpent: string; started?: string; comment?: string };
+  worklog?: { timeSpent: string; started?: string; comment?: string; adjustEstimate?: "auto" | "leave" };
   dueDate?: string | null;
   status?: string;
   fixVersion?: string;

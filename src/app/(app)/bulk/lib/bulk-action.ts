@@ -28,6 +28,7 @@ export interface BulkActionInput {
   isWorklogDurationValid: boolean;
   worklogStarted: string;
   worklogComment: string;
+  worklogAdjust?: "auto" | "leave";
   enabledFields: Set<string>;
   clearAssignee: boolean;
   assignee: string;
@@ -58,6 +59,7 @@ export function buildBulkAction({
   isWorklogDurationValid,
   worklogStarted,
   worklogComment,
+  worklogAdjust = "leave",
   enabledFields,
   clearAssignee,
   assignee,
@@ -96,6 +98,7 @@ export function buildBulkAction({
         timeSpent: worklogDuration.trim(),
         ...(worklogStarted ? { started: worklogStarted } : {}),
         ...(worklogComment.trim() ? { comment: worklogComment.trim() } : {}),
+        ...(worklogAdjust === "auto" ? { adjustEstimate: "auto" as const } : {}),
       },
     };
   }

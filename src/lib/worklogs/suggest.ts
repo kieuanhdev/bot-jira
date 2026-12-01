@@ -24,6 +24,26 @@ export const SOURCE_LABELS: Record<SuggestionSource, string> = {
   sprint_common: "Issue chung sprint",
 };
 
+const EVIDENCE_SOURCES: SuggestionSource[] = ["commit", "pull_request", "transition", "comment"];
+
+/** Hours at or above which a line without technical evidence is worth a second look. */
+export const EVIDENCE_WARN_SECONDS = 4 * 60 * 60;
+
+/** True when the day's activity on a task has commits, a PR, a status change or the user's own comment. */
+export function hasWorkEvidence(sources: SuggestionSource[]): boolean {
+  return sources.some((source) => EVIDENCE_SOURCES.includes(source));
+}
+
+/**
+ * Cross-check from the Log Work rules: a long log with no commit, PR, transition
+ * or comment that day needs a note (meetings, R&D and support are legitimate,
+ * but should say what proves the time). Shared sprint issues are exempt.
+ */
+export function needsEvidenceNote(sources: SuggestionSource[], plannedSeconds: number): boolean {
+  if (sources.includes("sprint_common")) return false;
+  return plannedSeconds >= EVIDENCE_WARN_SECONDS && !hasWorkEvidence(sources);
+}
+
 export type CommitActivity = { at: Date; message: string };
 
 export type SuggestionActivity = {

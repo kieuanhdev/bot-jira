@@ -426,7 +426,7 @@ export async function executeWorklogAction(
   await ctx.jira.addWorklog(
     key,
     { timeSpent: action.value.timeSpent, started, comment: action.value.comment },
-    "leave"
+    action.value.adjustEstimate ?? "leave"
   );
 }
 

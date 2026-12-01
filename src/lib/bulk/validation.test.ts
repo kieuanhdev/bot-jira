@@ -408,6 +408,17 @@ describe("validateBulkRequest - Action Kind Validation", () => {
   });
 
   describe("log-work", () => {
+    it("accepts auto or leave for adjustEstimate and rejects anything else", () => {
+      for (const mode of ["auto", "leave"]) {
+        expect(
+          validateBulkRequest({ keys: ["PROJ-1"], action: { kind: "log-work", value: { timeSpent: "1h", adjustEstimate: mode } } }).ok
+        ).toBe(true);
+      }
+      expect(
+        validateBulkRequest({ keys: ["PROJ-1"], action: { kind: "log-work", value: { timeSpent: "1h", adjustEstimate: "new" } } }).ok
+      ).toBe(false);
+    });
+
     it("validates timeSpent, optional started and comment", () => {
       const valid = validateBulkRequest({
         keys: ["PROJ-1"],
