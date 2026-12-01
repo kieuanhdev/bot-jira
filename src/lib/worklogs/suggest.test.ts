@@ -136,3 +136,22 @@ describe("isOwnCommit name matching", () => {
     expect(isOwnCommit({ name: "Someone Else" }, names)).toBe(false);
   });
 });
+
+import { needsEvidenceNote } from "./suggest";
+
+describe("needsEvidenceNote", () => {
+  it("flags a long log with no technical evidence", () => {
+    expect(needsEvidenceNote(["in_progress"], 5 * 3600)).toBe(true);
+  });
+
+  it("is quiet when there is a commit, PR, transition or comment", () => {
+    for (const source of ["commit", "pull_request", "transition", "comment"] as const) {
+      expect(needsEvidenceNote([source], 8 * 3600)).toBe(false);
+    }
+  });
+
+  it("is quiet for short logs and shared sprint issues", () => {
+    expect(needsEvidenceNote(["in_progress"], 3 * 3600)).toBe(false);
+    expect(needsEvidenceNote(["sprint_common"], 8 * 3600)).toBe(false);
+  });
+});

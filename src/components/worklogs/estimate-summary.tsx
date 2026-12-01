@@ -1,6 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getPointGuide, pointDurationLabel, referenceEstimateSeconds } from "@/lib/issues/point-guide";
+import { getPointGuide, pointDurationLabel, referenceEstimateSeconds, sizeHints } from "@/lib/issues/point-guide";
 import { formatClock } from "@/lib/worklogs/policy";
 
 export type EstimateNumbers = {
@@ -39,6 +39,14 @@ export function EstimateSummary({
   const noEstimate = estimate.originalSeconds == null && remaining == null;
   const guide = getPointGuide(estimate.points);
   const referenceSeconds = noEstimate ? referenceEstimateSeconds(estimate.points) : null;
+  const hints = sizeHints({
+    points: estimate.points,
+    originalSeconds: estimate.originalSeconds,
+    spentSeconds: estimate.spentSeconds,
+    plannedSeconds,
+  });
+  // Without an estimate the reference-estimate box already covers the over-baseline case.
+  const extraHints = noEstimate ? hints.filter((hint) => !hint.startsWith("Đã log và dự kiến")) : hints;
   const overReference = referenceSeconds != null && spent + plannedSeconds > referenceSeconds;
 
   return (
@@ -98,6 +106,12 @@ export function EstimateSummary({
           />
         </div>
       )}
+      {extraHints.map((hint) => (
+        <p key={hint} className="flex gap-1.5 text-2xs text-warning">
+          <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+          {hint}
+        </p>
+      ))}
     </div>
   );
 }

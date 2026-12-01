@@ -470,6 +470,18 @@ describe("Bulk Action Executors (M4-03 / M4-04)", () => {
       );
     });
 
+    it("passes the chosen adjustEstimate mode to Jira", async () => {
+      const jira = createMockJira();
+      const ctx: BulkExecutionContext = { jira };
+
+      await executeWorklogAction(ctx, "PROJ-1", {
+        kind: "log-work",
+        value: { timeSpent: "1h", adjustEstimate: "auto" },
+      });
+
+      expect(jira.addWorklog).toHaveBeenCalledWith("PROJ-1", expect.objectContaining({ timeSpent: "1h" }), "auto");
+    });
+
     it("logs work without started when not provided", async () => {
       const jira = createMockJira();
       const ctx: BulkExecutionContext = { jira };

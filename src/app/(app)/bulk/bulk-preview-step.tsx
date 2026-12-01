@@ -207,7 +207,7 @@ export function BulkPreviewCard({
               trên {preview.actionable} task.
             </div>
             <div className="mt-1 text-muted-foreground text-2xs">
-              * Remaining Estimate của các task được giữ nguyên (adjustEstimate = leave).
+              * Remaining Estimate được cập nhật theo kiểu đã chọn ở bước cấu hình (Tự động hoặc Giữ nguyên).
             </div>
           </div>
         )}

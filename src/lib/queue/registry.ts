@@ -5,6 +5,7 @@ import type { WorkerLog } from "./guard";
 import { scheduledJiraJobAgeMs, shouldSkipStaleJiraJob } from "./jira-job-policy";
 import { buildQueueDefinitions } from "./job-names";
 import { runAiScore } from "./workers/ai-score";
+import { runAiTypeCheck } from "./workers/ai-type-check";
 import { runBulkOperation } from "./workers/bulk-op";
 import { runCheckBranches } from "./workers/check-branches";
 import { runSyncDevStatus } from "./workers/sync-dev-status";
@@ -163,6 +164,7 @@ export async function registerWorkers(
     return recordRun("poll-pr-comments", runPollPrComments);
   });
   await boss.work("ai-score", async () => recordRun("ai-score", runAiScore));
+  await boss.work("ai-type-check", async () => recordRun("ai-type-check", () => runAiTypeCheck()));
   await boss.work("sentry-import", async () => recordRun("sentry-import", runSentryImport));
   await boss.work("stale-detect", async () => recordRun("stale-detect", runStaleDetect));
   await boss.work("health-alert", async () => recordRun("health-alert", () => runHealthAlert({

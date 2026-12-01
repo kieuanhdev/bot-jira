@@ -50,7 +50,7 @@ export function BulkConfirmDialog({
           {isLogWorkOp ? (
             <>
               <li>Mỗi task sẽ được tạo một worklog mới với danh tính Jira của bạn.</li>
-              <li>Remaining Estimate sẽ được giữ nguyên (adjustEstimate = leave).</li>
+              <li>Remaining Estimate được cập nhật theo kiểu bạn đã chọn (Tự động hoặc Giữ nguyên).</li>
               <li>Nếu một task gặp lỗi, các task còn lại vẫn tiếp tục được thực hiện.</li>
               <li>Dữ liệu chuẩn hóa và thời gian đã ghi sẽ tự động được làm mới khi hoàn tất.</li>
             </>

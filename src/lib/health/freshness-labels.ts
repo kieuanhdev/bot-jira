@@ -17,6 +17,7 @@ const JOB_LABELS: Record<string, string> = {
   "parse-comment-branches": "Phân tích nhánh trong bình luận",
   "poll-pr-comments": "Đồng bộ bình luận PR",
   "ai-score": "Chấm điểm AI",
+  "ai-type-check": "Kiểm tra phân loại task (AI)",
   "sentry-import": "Nhập dữ liệu Sentry",
   "stale-detect": "Phát hiện task ì ạch",
   "bulk-op": "Thao tác hàng loạt",
