@@ -178,6 +178,15 @@ export function TodayWorklogClient() {
     },
   });
 
+  const undoLeave = useMutation({
+    mutationFn: () => api("/api/worklogs/leave", { method: "POST", body: { date: workDate, remove: true } }),
+    onSuccess: async () => {
+      setMessage({ tone: "success", text: `Đã hủy khai nghỉ ${dayLabel(workDate)}. Mục tiêu trở lại 8h.` });
+      await queryClient.invalidateQueries({ queryKey: ["worklogs"] });
+    },
+    onError: (error) => setMessage({ tone: "warning", text: `Không hủy được: ${getErrorMessage(error)}` }),
+  });
+
   const reload = async () => {
     setDrafts((prev) => {
       const next = { ...prev };
@@ -239,6 +248,26 @@ export function TodayWorklogClient() {
 
         {data ? (
           <>
+            {data.leave ? (
+              <FeedbackBanner tone="info">
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Bạn đã khai nghỉ {data.leave === "half" ? "nửa ngày (mục tiêu 4h)" : "cả ngày, không cần log"} {dayLabel(workDate)}. Khai nhầm?
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={undoLeave.isPending}
+                    onClick={() => undoLeave.mutate()}
+                  >
+                    Hủy khai nghỉ
+                  </Button>
+                </span>
+              </FeedbackBanner>
+            ) : null}
+
             <DayProgress loggedSeconds={data.loggedSeconds} plannedSeconds={plannedSeconds} targetSeconds={target} onLeave={data.onLeave} />
 
             {lines.length === 0 ? (
@@ -327,7 +356,7 @@ function DayProgress({
   onLeave: boolean;
 }) {
   if (onLeave) {
-    return <FeedbackBanner tone="info">Bạn đã khai nghỉ cả ngày này, không cần log.</FeedbackBanner>;
+    return null;
   }
   const scale = Math.max(targetSeconds, loggedSeconds + plannedSeconds, 1);
   return (

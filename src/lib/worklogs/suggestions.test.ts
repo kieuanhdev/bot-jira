@@ -72,6 +72,15 @@ describe("buildWorklogSuggestions", () => {
     );
   });
 
+  it("only counts In Progress tasks that started by the end of the viewed day", async () => {
+    await buildWorklogSuggestions("u1", "2026-11-30", now);
+    const where = mocks.inProgress.mock.calls[0][0].where;
+    expect(where.OR).toEqual([
+      { statusChangedAt: null },
+      { statusChangedAt: { lt: new Date("2026-11-30T17:00:00.000Z") } },
+    ]);
+  });
+
   it("keeps only the user's commits from that day and drafts lines with estimates", async () => {
     const result = await buildWorklogSuggestions("u1", null, now);
     expect(result.workDate).toBe("2026-12-01");
@@ -105,6 +114,7 @@ describe("buildWorklogSuggestions", () => {
     mocks.leave.mockResolvedValue({ half: false });
     const result = await buildWorklogSuggestions("u1", null, now);
     expect(result.onLeave).toBe(true);
+    expect(result.leave).toBe("full");
     expect(result.items.every((item) => item.suggestedSeconds === 0)).toBe(true);
   });
 });
