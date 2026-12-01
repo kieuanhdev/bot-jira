@@ -7,6 +7,7 @@ import { loadWorkingCalendar } from "@/lib/worklogs/context";
 import { dayTargets } from "@/lib/worklogs/policy";
 import { formatClock } from "@/lib/worklogs/daily";
 import { loadProjectTeams } from "@/lib/worklogs/team";
+import { narrowToSelectedProjects } from "@/lib/worklogs/project-scope";
 
 const DAYS_SHOWN = 5;
 
@@ -24,6 +25,8 @@ function cellStatus(seconds: number, leave: { half: boolean } | undefined): Cell
 /**
  * Worklog grid for one project's team over the last working days.
  * Admins can pick any active project; leaders only the projects they lead.
+ * The picker lists only the projects the viewer selected on their board
+ * (falling back to every permitted project when they selected none).
  */
 export async function GET(req: Request) {
   const session = await getSession();
@@ -37,11 +40,15 @@ export async function GET(req: Request) {
     where: { userId: session.user.id, role: "leader" },
     select: { projectKey: true },
   });
-  const selectable = await prisma.jiraProject.findMany({
-    where: isAdmin ? { active: true } : { key: { in: leaderOf.map((item) => item.projectKey) } },
-    select: { key: true, name: true },
-    orderBy: { key: "asc" },
-  });
+  const [permitted, me] = await Promise.all([
+    prisma.jiraProject.findMany({
+      where: isAdmin ? { active: true } : { key: { in: leaderOf.map((item) => item.projectKey) } },
+      select: { key: true, name: true },
+      orderBy: { key: "asc" },
+    }),
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { boardProjects: true } }),
+  ]);
+  const selectable = narrowToSelectedProjects(permitted, me?.boardProjects ?? [], requestedProject);
   if (selectable.length === 0) {
     return isAdmin
       ? NextResponse.json({ projects: [], projectKey: "", dates: [], rows: [], summary: null })
