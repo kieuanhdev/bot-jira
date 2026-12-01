@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/shared/async-state";
 import { Button } from "@/components/ui/button";
 
 import { JobsCard, type ExtendedJobState } from "./overview/jobs-card";
+import { WorklogNotifyCard } from "./overview/worklog-notify-card";
 import { QueuesCard } from "./overview/queues-card";
 import { WebhooksCard, type WebhookSourceMetric } from "./overview/webhooks-card";
 import { PgBossCard, type QueueMetric } from "./overview/pg-boss-card";
@@ -312,6 +313,8 @@ export function AdminOverviewClient() {
           onRefresh={handleRefresh}
         />
       </div>
+
+      <WorklogNotifyCard />
 
       {/* Webhooks & pg-boss Queues Row */}
       <div className="grid gap-4 lg:grid-cols-2">
