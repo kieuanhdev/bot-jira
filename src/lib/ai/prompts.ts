@@ -1,7 +1,8 @@
 import { pointScale } from "@/lib/env";
+import { getPointGuide, pointDurationLabel } from "@/lib/issues/point-guide";
 
 /** M7 — which prompt version produced an estimate; stored per score. */
-export const AI_PROMPT_VERSION = "estimate-v2";
+export const AI_PROMPT_VERSION = "estimate-v3";
 
 // ---------------------------------------------------------------------------
 // M7-01 — Normalized estimation input
@@ -79,6 +80,16 @@ function similarTasksLine(input: AiScoreInput): string {
     .join("\n");
 }
 
+function scaleReferenceLines(): string {
+  return (pointScale as number[])
+    .map((p) => {
+      const g = getPointGuide(p);
+      return g ? `- ${p}: ${g.meaning} (mốc tham chiếu ~${pointDurationLabel(g)})` : null;
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function buildScorePrompt(input: AiScoreInput): string {
   const scale = (pointScale as number[]).join("/");
   const criteria =
@@ -111,10 +122,18 @@ Expected impact: ${impactLine(input)}
 Historically similar tasks (anchor your estimate to these where they match):
 ${similarTasksLine(input)}
 
-Guidance:
+Point scale reference (relative size, NOT hours):
+${scaleReferenceLines()}
+
+Guidance (team standard "Tiêu chí đánh giá Story Point"):
+- A story point measures relative size: scope, complexity, uncertainty and risk. Never convert it to a precise number of hours.
+- Weigh five things: scope (screens, APIs, rules, states, edge cases); complexity (business logic, architecture, performance, security, data); uncertainty (unclear requirements, new tech, external decisions); dependencies and risk (other teams, third parties, migration, backward compatibility); testing and release (test cases, regression, test data/env, rollout, rollback). Do not add them up mechanically; judge the whole.
 - Larger scope, more platforms, or a database migration => higher points.
-- If acceptance criteria or the description are thin, lower your confidence and list what is missing in missingInformation.
-- Weigh the similar tasks heavily; if this task is clearly bigger/smaller, explain why in reasoning.
+- When two values both seem right and risk or uncertainty is unresolved, choose the higher one.
+- Prefer the similar tasks as anchors; if this task is clearly bigger/smaller, explain why in reasoning.
+- If the task is too big or too vague to commit to (would be 13), say so in risks and recommend splitting it.
+- If acceptance criteria, scope, impact area or test scope are missing, lower your confidence and list exactly what is missing in missingInformation. Do not invent scope to reach a number.
+- Do not raise points to excuse a delay or lower them to look better.
 
 Respond with ONLY a JSON object (no markdown, no code fences, no extra text) with exactly these keys:
 {
