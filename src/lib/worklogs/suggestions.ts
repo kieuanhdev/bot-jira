@@ -72,6 +72,19 @@ export async function buildWorklogSuggestions(
   requestedDate: string | null,
   now = new Date()
 ): Promise<SuggestionsPayload> {
+  return (await collectWorklogSuggestions(userId, requestedDate, now)).payload;
+}
+
+/**
+ * Same as `buildWorklogSuggestions`, plus the raw per-task activity (commit
+ * messages, PR titles, comment bodies) the payload leaves out. Server-only:
+ * used to give the AI the day's evidence.
+ */
+export async function collectWorklogSuggestions(
+  userId: string,
+  requestedDate: string | null,
+  now = new Date()
+): Promise<{ payload: SuggestionsPayload; activities: SuggestionActivity[] }> {
   const calendar = await loadWorkingCalendar();
   const allowedDates = allowedLogDates(now, calendar);
   const workDate =
@@ -251,5 +264,10 @@ export async function buildWorklogSuggestions(
     item.suggestedSeconds > 0 ? 0 : item.sources.includes("logged") ? 1 : item.sources.includes("sprint_common") ? 3 : 2;
   items.sort((a, b) => rank(a) - rank(b) || b.suggestedSeconds - a.suggestedSeconds || a.jiraKey.localeCompare(b.jiraKey));
 
-  return { workDate, allowedDates, loggedSeconds, targetSeconds, minSeconds, budgetSeconds, onLeave, leave: leave ? (leave.half ? "half" : "full") : null, items };
+  const payload: SuggestionsPayload = { workDate, allowedDates, loggedSeconds, targetSeconds, minSeconds, budgetSeconds, onLeave, leave: leave ? (leave.half ? "half" : "full") : null, items };
+  const order = new Map(items.map((item, index) => [item.jiraKey, index]));
+  const sortedActivities = [...activities.values()].sort(
+    (a, b) => (order.get(a.jiraKey) ?? 0) - (order.get(b.jiraKey) ?? 0)
+  );
+  return { payload, activities: sortedActivities };
 }

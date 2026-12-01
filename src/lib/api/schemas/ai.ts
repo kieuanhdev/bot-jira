@@ -14,3 +14,8 @@ export const SubtaskSplitBodySchema = z.object({
   projectKey: z.string().optional(),
   parentKey: z.string().optional(),
 });
+
+// `date` is the Log work page's day (YYYY-MM-DD); anything else falls back to today.
+export const WorklogAiCommentsBodySchema = z.object({
+  date: z.string().nullish(),
+});
