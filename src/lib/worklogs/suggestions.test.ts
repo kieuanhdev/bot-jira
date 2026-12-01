@@ -85,7 +85,7 @@ describe("buildWorklogSuggestions", () => {
       "POS-1 validate payload",
     ]);
     expect(pos1?.suggestedComment).toBe("add reconciliation endpoint; validate payload");
-    expect(pos1?.estimate).toEqual({ originalSeconds: 28800, remainingSeconds: 10800, spentSeconds: 18000, mineSeconds: 7200 });
+    expect(pos1?.estimate).toEqual({ originalSeconds: 28800, remainingSeconds: 10800, spentSeconds: 18000, mineSeconds: 7200, points: null });
 
     const total = result.items.reduce((sum, item) => sum + item.suggestedSeconds, 0);
     expect(total).toBe(7 * 3600);

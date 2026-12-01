@@ -33,6 +33,7 @@ export type SuggestionItem = {
     remainingSeconds: number | null;
     spentSeconds: number | null;
     mineSeconds: number;
+    points: number | null;
   };
   loggedOnDaySeconds: number;
   suggestedSeconds: number;
@@ -185,6 +186,7 @@ export async function buildWorklogSuggestions(
         originalEstimateSeconds: true,
         remainingEstimateSeconds: true,
         timeSpent: true,
+        points: true,
       },
     }),
     prisma.worklog.groupBy({
@@ -223,6 +225,7 @@ export async function buildWorklogSuggestions(
         remainingSeconds: issue?.remainingEstimateSeconds ?? null,
         spentSeconds: issue?.timeSpent ?? null,
         mineSeconds: mineByKey.get(activity.jiraKey) ?? 0,
+        points: issue?.points ?? null,
       },
       loggedOnDaySeconds: loggedByKey.get(activity.jiraKey) ?? 0,
       suggestedSeconds,

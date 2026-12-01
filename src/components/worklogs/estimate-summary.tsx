@@ -1,4 +1,6 @@
+import { TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getPointGuide, pointDurationLabel, referenceEstimateSeconds } from "@/lib/issues/point-guide";
 import { formatClock } from "@/lib/worklogs/policy";
 
 export type EstimateNumbers = {
@@ -6,6 +8,8 @@ export type EstimateNumbers = {
   remainingSeconds: number | null;
   spentSeconds: number | null;
   mineSeconds: number;
+  /** Story points on the task; used for a reference estimate when Jira has none. */
+  points?: number | null;
 };
 
 function hours(seconds: number | null | undefined): string {
@@ -33,6 +37,9 @@ export function EstimateSummary({
   const plannedPct = Math.min(100 - spentPct, (plannedSeconds / scale) * 100);
   const over = remaining != null && plannedSeconds > remaining;
   const noEstimate = estimate.originalSeconds == null && remaining == null;
+  const guide = getPointGuide(estimate.points);
+  const referenceSeconds = noEstimate ? referenceEstimateSeconds(estimate.points) : null;
+  const overReference = referenceSeconds != null && spent + plannedSeconds > referenceSeconds;
 
   return (
     <div className={cn("space-y-1.5", className)}>
@@ -55,7 +62,29 @@ export function EstimateSummary({
         </div>
       </dl>
       {noEstimate ? (
-        <p className="text-xs text-muted-foreground">Task chưa có estimate trên Jira.</p>
+        guide && referenceSeconds != null ? (
+          <div
+            className={cn(
+              "flex gap-1.5 rounded-md border p-2 text-xs",
+              overReference ? "border-warning/50 bg-warning/10 text-warning" : "border-border bg-muted/50 text-muted-foreground"
+            )}
+          >
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <p>
+                Task chưa có Original Estimate. Tạm tính theo <span className="font-semibold">{guide.points} điểm</span> ≈{" "}
+                {pointDurationLabel(guide)}, tham chiếu tối đa <span className="font-semibold tabular-nums">{formatClock(referenceSeconds)}</span>.
+              </p>
+              <p>
+                {overReference
+                  ? `Đã log và dự kiến log ${formatClock(spent + plannedSeconds)}, vượt mốc tham chiếu. Ghi rõ lý do trong mô tả worklog và báo Lead.`
+                  : "Chỉ là mốc tham chiếu, không thay thế estimate. Cần nhập Original Estimate trên Jira để theo dõi Remaining."}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Task chưa có estimate trên Jira.</p>
+        )
       ) : (
         <div
           className="flex h-1.5 overflow-hidden rounded-full bg-muted"

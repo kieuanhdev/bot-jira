@@ -11,7 +11,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ key: string }>
   const [issue, mine] = await Promise.all([
     prisma.issueCache.findUnique({
       where: { jiraKey },
-      select: { originalEstimateSeconds: true, remainingEstimateSeconds: true, timeSpent: true },
+      select: { originalEstimateSeconds: true, remainingEstimateSeconds: true, timeSpent: true, points: true },
     }),
     prisma.worklog.aggregate({
       where: { jiraKey, userId: session.user.id, deletedAt: null },
@@ -23,5 +23,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ key: string }>
     remainingSeconds: issue?.remainingEstimateSeconds ?? null,
     spentSeconds: issue?.timeSpent ?? null,
     mineSeconds: mine._sum.timeSpentSeconds ?? 0,
+    points: issue?.points ?? null,
   });
 }
