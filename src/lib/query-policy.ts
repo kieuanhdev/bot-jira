@@ -70,6 +70,12 @@ export const queryPolicy = {
     gcTime: 30 * 60 * 1000,
   },
 
+  // Violation board (admin/leader only)
+  violations: {
+    staleTime: 2 * 60 * 1000, // 2 minutes
+    gcTime: 15 * 60 * 1000,
+  },
+
   // Project catalog & metadata
   catalog: {
     staleTime: 10 * 60 * 1000, // 10 minutes
