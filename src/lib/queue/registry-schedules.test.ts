@@ -16,17 +16,17 @@ describe("queue registry contract", () => {
       { name: "check-branches", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "sync-dev-status", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "parse-comment-branches", updateOptions: { notify: true, expireInSeconds: 120 } },
-      { name: "poll-pr-comments", updateOptions: { notify: true, expireInSeconds: 180 } },
+      { name: "poll-pr-comments", updateOptions: { notify: true, expireInSeconds: 900 } },
       { name: "ai-score", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "ai-type-check", updateOptions: { notify: true, expireInSeconds: 600 } },
       { name: "sentry-import", updateOptions: { notify: true, expireInSeconds: 120 } },
-      { name: "stale-detect", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "stale-detect", updateOptions: { notify: true, expireInSeconds: 1800 } },
       { name: "bulk-op", updateOptions: { notify: true, expireInSeconds: 3600 } },
       { name: "process-webhook", updateOptions: { notify: true, expireInSeconds: 120 } },
       { name: "deliver-notifications", updateOptions: { notify: true, expireInSeconds: 60 } },
       { name: "health-alert", updateOptions: { notify: true, expireInSeconds: 60 } },
-      { name: "capture-project-report-snapshots", updateOptions: { notify: true, expireInSeconds: 300 } },
-      { name: "detect-people-fields", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "capture-project-report-snapshots", updateOptions: { notify: true, expireInSeconds: 1800 } },
+      { name: "detect-people-fields", updateOptions: { notify: true, expireInSeconds: 1800 } },
       { name: "reconcile-deleted-issues", updateOptions: { notify: true, expireInSeconds: 900 } },
       { name: "notify-unmerged-prs", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "sync-worklogs", updateOptions: { notify: true, expireInSeconds: 300 } },
@@ -36,6 +36,25 @@ describe("queue registry contract", () => {
       { name: "standardization-scan", updateOptions: { notify: true, expireInSeconds: 600 } },
     ]);
     expect(JOB_NAMES).toHaveLength(26);
+  });
+});
+
+describe("queue expiry vs schedule expiry", () => {
+  // A run started by hand (admin Run, manual refresh) uses the queue's expiry, so it
+  // must be at least as long as the one the scheduled run is given.
+  it("never expires a manual run sooner than the scheduled run of the same job", () => {
+    const queueExpiry = new Map(
+      buildQueueDefinitions({ jiraSyncExpireSeconds: 900, jiraHeartbeatSeconds: 30 }).map((q) => [
+        q.name,
+        q.updateOptions.expireInSeconds,
+      ])
+    );
+    for (const schedule of buildScheduleDefinitions(5 * 60_000)) {
+      expect(
+        queueExpiry.get(schedule.name),
+        `${schedule.name}: queue expiry is shorter than its scheduled expiry`
+      ).toBeGreaterThanOrEqual(schedule.options.expireInSeconds ?? 0);
+    }
   });
 });
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   send: vi.fn(),
+  getQueue: vi.fn(),
   audit: vi.fn(),
 }));
 
@@ -14,6 +15,7 @@ vi.mock("@/lib/session", () => ({
 vi.mock("@/lib/queue/boss", () => ({
   startBoss: async () => ({
     send: mocks.send,
+    getQueue: mocks.getQueue,
   }),
 }));
 
@@ -32,6 +34,7 @@ describe("POST /api/admin/jobs/[name]/run", () => {
       user: { id: "admin-1", email: "admin@example.com", role: "admin" },
     });
     mocks.send.mockResolvedValue("job-123");
+    mocks.getQueue.mockResolvedValue({ activeCount: 0, queuedCount: 0 });
     mocks.audit.mockResolvedValue("audit-123");
   });
 
@@ -73,11 +76,12 @@ describe("POST /api/admin/jobs/[name]/run", () => {
     expect(mocks.send).toHaveBeenCalledWith(
       "check-branches",
       { force: true },
-      expect.objectContaining({
-        singletonKey: "check-branches:manual",
-        singletonSeconds: 30,
+      {
+        // Same throttle slot and expiry as the scheduled run, and no separate key.
+        singletonSeconds: 240,
+        expireInSeconds: 300,
         retryLimit: 0,
-      })
+      }
     );
 
     expect(mocks.audit).toHaveBeenCalledWith({
@@ -87,5 +91,23 @@ describe("POST /api/admin/jobs/[name]/run", () => {
       target: "check-branches",
       source: "web",
     });
+  });
+
+  it("refuses to start a job that is still running", async () => {
+    mocks.getQueue.mockResolvedValue({ activeCount: 1, queuedCount: 0 });
+    const res = await POST(new Request("http://localhost"), makeCtx("poll-pr-comments"));
+    expect(res.status).toBe(409);
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("still queues when the queue counts cannot be read", async () => {
+    mocks.getQueue.mockRejectedValue(new Error("boom"));
+    const res = await POST(new Request("http://localhost"), makeCtx("poll-pr-comments"));
+    expect(res.status).toBe(200);
+    expect(mocks.send).toHaveBeenCalledWith(
+      "poll-pr-comments",
+      { force: true },
+      { singletonSeconds: 840, expireInSeconds: 900, retryLimit: 0 }
+    );
   });
 });
