@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { shouldNotifyCi } from "./ci-notify-policy";
 
 type CiStatus = "pending" | "success" | "failed" | "cancelled";
 
@@ -38,6 +39,12 @@ export async function handleCiWebhook(
 
   const externalId = `${webhook.status ?? "event"}:${repo}:${commit}:${runId}`;
   const status = normalizeCiStatus(webhook.status);
+  const provider = webhook.provider ?? "ci";
+  const previous = await prisma.ciBuildStatus.findFirst({
+    where: { provider, repo, branch, NOT: { externalId }, status: { not: "pending" } },
+    orderBy: { receivedAt: "desc" },
+    select: { status: true },
+  });
   await prisma.ciBuildStatus.upsert({
     where: {
       provider_externalId: { provider: webhook.provider ?? "ci", externalId },
@@ -63,21 +70,20 @@ export async function handleCiWebhook(
   });
 
   let notified = false;
-  if (status !== "pending") {
+  const outcome = shouldNotifyCi(status, previous?.status ?? null);
+  if (outcome) {
     const { notifyAll } = await import("@/lib/notify");
-    const statusText =
-      status === "success"
-        ? "thành công"
-        : status === "failed"
-          ? "thất bại"
-          : "đã bị hủy";
+    const where = `${repo}${branch ? ` / ${branch}` : ""}`;
+    const title =
+      outcome === "recovered"
+        ? `CI ${where} đã xanh trở lại`
+        : `CI ${where} ${outcome === "failed" ? "thất bại" : "đã bị hủy"}`;
     await notifyAll({
       type: "ci",
-      title: `CI ${repo}${branch ? ` / ${branch}` : ""} ${statusText}`,
+      title,
       body: `Commit ${commit.slice(0, 12)} · run ${runId}`,
       link: webhook.url ?? "/release",
-      severity:
-        status === "success" ? "success" : status === "failed" ? "danger" : "warning",
+      severity: outcome === "recovered" ? "success" : outcome === "failed" ? "danger" : "warning",
       eventKey: `ci:${externalId}`,
     });
     notified = true;
