@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createHmac } from "crypto";
 import {
-  verifyDiscordSignature,
-  normalizeDiscordInbound,
   renderText,
   setDiscordFetch,
   discordProvider,
@@ -13,61 +10,11 @@ import {
 } from "./discord";
 import type { ChatMessagePayload } from "./index";
 
-const SECRET = "test-discosecret";
-
 it("preserves Discord's rate-limit retry delay", async () => {
   setDiscordFetch(vi.fn(async () => new Response(JSON.stringify({ retry_after: 1.25 }), { status: 429 })));
   const send = sendDiscordWebhook("https://discord.com/api/webhooks/123456789012345678/token", { text: "Changed" });
   await expect(send).rejects.toBeInstanceOf(DiscordDeliveryError);
   await expect(send).rejects.toMatchObject({ retryAfterMs: 1250 });
-});
-
-describe("verifyDiscordSignature", () => {
-  it("accepts a valid HMAC-SHA256 signature", () => {
-    process.env.DISCORD_WEBHOOK_SECRET = SECRET;
-    const body = JSON.stringify({ content: "hi" });
-    const sig = createHmac("sha256", SECRET).update(body, "utf8").digest("hex");
-    expect(verifyDiscordSignature(body, sig)).toBe(true);
-  });
-
-  it("rejects a tampered body", () => {
-    process.env.DISCORD_WEBHOOK_SECRET = SECRET;
-    const sig = createHmac("sha256", SECRET).update('{"a":1}', "utf8").digest("hex");
-    expect(verifyDiscordSignature('{"a":2}', sig)).toBe(false);
-  });
-
-  it("rejects when no secret is configured (fail closed)", () => {
-    delete process.env.DISCORD_WEBHOOK_SECRET;
-    expect(verifyDiscordSignature("body", "sig")).toBe(false);
-  });
-
-  it("rejects a missing signature", () => {
-    process.env.DISCORD_WEBHOOK_SECRET = SECRET;
-    expect(verifyDiscordSignature("body", undefined)).toBe(false);
-  });
-});
-
-describe("normalizeDiscordInbound", () => {
-  it("maps a Discord payload to the vendor-neutral shape", () => {
-    const out = normalizeDiscordInbound({
-      id: "msg-1",
-      author: { id: "user-1", username: "alice" },
-      channel_id: "chan-1",
-      content: "  /task PROJ-1  ",
-    });
-    expect(out).toEqual({
-      provider: "discord",
-      externalMessageId: "msg-1",
-      externalAuthorId: "user-1",
-      authorName: "alice",
-      text: "/task PROJ-1",
-      channelId: "chan-1",
-    });
-  });
-
-  it("returns null for a non-message payload", () => {
-    expect(normalizeDiscordInbound({ foo: "bar" })).toBeNull();
-  });
 });
 
 describe("renderText", () => {

@@ -78,9 +78,9 @@ Sửa:
 - Không sửa `prisma/schema.prisma` (giữ model và comment).
 
 Steps:
-- [ ] `grep -rn "lib/chat/\(commands\|execute\|handlers\|confirmation\|correlation\|authorization\|identity\|types\)\|webhooks/chat\|api/chat/" src` → rỗng.
-- [ ] Chạy test: `src/lib/chat`, `src/lib/notify`, `src/app/api/discord`, `src/proxy.test.ts`, `src/lib/queue/workers/deliver-notifications.test.ts`.
-- [ ] Commit: `refactor(chat): drop Discord chat commands, keep Discord notifications`
+- [x] `grep -rn "lib/chat/\(commands\|execute\|handlers\|confirmation\|correlation\|authorization\|identity\|types\)\|webhooks/chat\|api/chat/" src` → rỗng.
+- [x] Chạy test: `src/lib/chat`, `src/lib/notify`, `src/app/api/discord`, `src/proxy.test.ts`, `src/lib/queue/workers/deliver-notifications.test.ts`.
+- [x] Commit: `refactor(chat): drop Discord chat commands, keep Discord notifications`
 
 QA tay: Settings → Chat lưu được webhook và User ID; "Gửi thử"/thông báo mới vẫn tới Discord; lưu cùng 1 User ID cho 2 tài khoản vẫn báo lỗi trùng.
 

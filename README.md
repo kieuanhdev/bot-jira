@@ -26,7 +26,7 @@ web cung cấp board, automation, release gate và notification.
 | 8 | **Stale / task ngâm** + phân tích bottleneck | ✅ M8: per-status SLA, 8 lý do chờ, dashboard bottleneck + trend + support view |
 | 9 | **Notification** in-app + Web Push + **Inbox lệnh chuyển trạng thái** | ✅ M5: Outbox retry/backoff/dedupe, preference theo event type |
 | 10 | **Watch** task quan tâm + notify comment mới | ✅ M5: Nhận comment từ Jira webhook + polling fallback |
-| 11 | **Chat (Discord)** — nhận cảnh báo + chạy command an toàn | ✅ M6: `ChatProvider` vendor-neutral, adapter Discord, outbound alert + command có confirm/audit |
+| 11 | **Chat (Discord)** — nhận cảnh báo | ✅ M6: `ChatProvider` vendor-neutral, adapter Discord, chỉ gửi cảnh báo/thông báo ra (đã bỏ lệnh chat) |
 
 ## Công nghệ
 
@@ -172,7 +172,6 @@ Xem đầy đủ + mô tả trong [`.env.example`](.env.example).
 - `POST /api/webhooks/sentry` — Sentry webhook.
 - `POST /api/webhooks/bitbucket` — Bitbucket webhook.
 - `POST /api/webhooks/ci` — CI webhook.
-- `POST /api/webhooks/chat` — Chat (Discord) webhook.
 
 ## Điểm cần xác nhận / giả định hiện tại
 
@@ -196,13 +195,11 @@ xác nhận các mục sau và cập nhật `.env`:
     Tạo key VAPID: `npx web-push generate-vapid-keys` → điền `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`.
  7. **Phân quyền** — `member` / `admin` (cấp thủ công trong Settings). Admin: settings, user roles.
     (SSO/LDAP để phase 2.)
- 8. **Chat (Discord)** — optional. Tạo Discord bot → lấy token, set
-    `DISCORD_BOT_TOKEN`, `DISCORD_CHANNEL_ID`, `DISCORD_WEBHOOK_SECRET` (HMAC cho
-    webhook) nếu dùng command trong kênh nhóm. Mỗi user cấu hình đích nhận thông
-    báo riêng tại **Settings → Thông báo Discord cá nhân** bằng Discord User ID
-    hoặc webhook riêng; URL webhook được mã hóa. Command trong channel: `/task`,
-    `/move`, `/assign`, `/watch`, `/unwatch`, `/release <v> check`, `/stale`,
-    `/confirm`. Command chạy bằng quyền Jira của user đã link; bulk cần `/confirm`.
+ 8. **Chat (Discord)** — optional, chỉ dùng để nhận thông báo. Tạo Discord bot → lấy
+    token, set `DISCORD_BOT_TOKEN` (và `DISCORD_CHANNEL_ID` nếu muốn có kênh chung).
+    Mỗi user cấu hình đích nhận thông báo riêng tại **Settings → Thông báo Discord
+    cá nhân** bằng Discord User ID hoặc webhook riêng; URL webhook được mã hóa.
+    Lệnh chat đã bị gỡ; `DISCORD_WEBHOOK_SECRET` không còn được dùng.
  9. **Bitbucket (optional)** — Branches tab + release gate `branches`/`pull_requests`
     hoạt động khi có `BITBUCKET_BASE_URL` + token + `BITBUCKET_REPOS`. Không có token
     Bitbucket thì worker `parse-comment-branches` parse Jira comment để trích PR/branch
