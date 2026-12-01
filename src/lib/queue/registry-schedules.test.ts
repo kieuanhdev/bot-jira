@@ -56,7 +56,7 @@ describe("queue schedule contract", () => {
       { name: "capture-project-report-snapshots", cron: "15 0 * * *", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 2, retryDelay: 60 } },
       { name: "detect-people-fields", cron: "30 1 * * *", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 2, retryDelay: 60 } },
       { name: "reconcile-deleted-issues", cron: "*/20 * * * *", options: { singletonSeconds: 1140, expireInSeconds: 900, retryLimit: 1, retryDelay: 60 } },
-      { name: "notify-unmerged-prs", cron: "20 17 * * *", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 2, retryDelay: 60 } },
+      { name: "notify-unmerged-prs", cron: "20 17 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 2, retryDelay: 60 } },
       { name: "sync-worklogs", cron: "*/10 * * * *", options: { singletonSeconds: 540, expireInSeconds: 300, retryLimit: 1, retryDelay: 30 } },
       { name: "worklog-reminder-eod", cron: "30 17 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
       { name: "worklog-review-morning", cron: "30 9 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
@@ -104,7 +104,7 @@ describe("queue schedule contract", () => {
     const map = getJobSchedules(60_000);
     expect(map["poll-jira-dispatch"]).toEqual({ cron: "* * * * *", label: "Mỗi phút" });
     expect(map["check-branches"]).toEqual({ cron: "*/5 * * * *", label: "5 phút/lần" });
-    expect(map["notify-unmerged-prs"]).toEqual({ cron: "20 17 * * *", label: "Hằng ngày 17:20" });
+    expect(map["notify-unmerged-prs"]).toEqual({ cron: "20 17 * * 1-5", label: "T2-T6 17:20" });
     expect(map["poll-watched-issues"]).toEqual({ cron: "", label: "Theo sự kiện" });
     expect(map["process-webhook"]).toEqual({ cron: "", label: "Theo sự kiện" });
   });

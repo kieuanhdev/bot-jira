@@ -88,8 +88,8 @@ QA tay: Settings → Chat lưu được webhook và User ID; "Gửi thử"/thôn
 
 - `src/lib/queue/schedules.ts:36`: cron `notify-unmerged-prs` → `"20 17 * * 1-5"`.
 - `src/lib/queue/registry-schedules.test.ts`: cập nhật dòng 59 (cron) và dòng 107 (`{ cron: "20 17 * * 1-5", label: "T2-T6 17:20" }`). Dòng 99 (`formatCronSchedule("20 17 * * *")`) là test của formatter, **giữ nguyên**.
-- [ ] Chạy `src/lib/queue/registry-schedules.test.ts`.
-- [ ] Commit: `fix(queue): send unmerged PR reminders on weekdays only`
+- [x] Chạy `src/lib/queue/registry-schedules.test.ts`.
+- [x] Commit: `fix(queue): send unmerged PR reminders on weekdays only`
 
 ## Task 4 — Module kiểm tra sức khỏe token Jira (D3, phần thư viện)
 
