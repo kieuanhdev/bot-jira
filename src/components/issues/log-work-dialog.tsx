@@ -1,6 +1,10 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Check, Clock, Loader2 } from "lucide-react";
+import { api } from "@/lib/api-client";
+import { EstimateSummary, type EstimateNumbers } from "@/components/worklogs/estimate-summary";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,7 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
-import { formatJiraDuration } from "@/lib/worklogs/schema";
+import { parseJiraDuration } from "@/lib/worklogs/schema";
 import { cn } from "@/lib/utils";
 
 interface LogWorkDialogProps {
@@ -47,6 +51,20 @@ export function LogWorkDialog({
   worklogError,
   onSubmit,
 }: LogWorkDialogProps) {
+  const context = useQuery({
+    queryKey: ["worklogs", "context", jiraKey],
+    queryFn: () => api<EstimateNumbers>(`/api/issues/${encodeURIComponent(jiraKey)}/worklog-context`),
+    enabled: open && Boolean(jiraKey),
+  });
+  // Until the context loads, fall back to the time spent the caller already knows.
+  const estimate: EstimateNumbers = context.data ?? {
+    originalSeconds: null,
+    remainingSeconds: null,
+    spentSeconds: timeSpentSeconds ?? null,
+    mineSeconds: 0,
+  };
+  const planned = parseJiraDuration(logTimeSpent) ?? 0;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -61,15 +79,12 @@ export function LogWorkDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4 py-2 text-sm">
-          <div className="rounded-lg border bg-muted/40 p-3 space-y-1">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Thời gian đã ghi trên task:</span>
-              <span className="font-semibold font-mono">
-                {timeSpentSeconds && timeSpentSeconds > 0
-                  ? formatJiraDuration(timeSpentSeconds)
-                  : "Chưa ghi nhận (0m)"}
-              </span>
-            </div>
+          <div className="rounded-lg border bg-muted/40 p-3 space-y-2">
+            {context.isLoading ? (
+              <Skeleton className="h-10 w-full" />
+            ) : (
+              <EstimateSummary estimate={estimate} plannedSeconds={planned} />
+            )}
             <div className="text-2xs text-muted-foreground pt-1 border-t">
               * Không thay đổi Remaining Estimate (adjustEstimate = leave).
             </div>
