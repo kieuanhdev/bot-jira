@@ -6,11 +6,20 @@ import {
   SECONDS_PER_WEEK,
 } from "@/lib/format/time";
 
+export type AdjustEstimateMode = "auto" | "leave" | "new" | "manual";
+
 export type CreateWorklogInput = {
   timeSpent: string;
   startedAt: string; // ISO-8601 with timezone
   comment?: string;
-  adjustEstimate?: "leave";
+  adjustEstimate?: AdjustEstimateMode;
+  newEstimate?: string;
+  reduceBy?: string;
+  estimateReason?: string;
+  overtime?: boolean;
+  overtimeReason?: string;
+  requestApproval?: boolean;
+  approvalReason?: string;
   idempotencyKey: string;
 };
 
@@ -29,6 +38,8 @@ export type WorklogErrorCode =
   | "COMMENT_TOO_LONG"
   | "INVALID_IDEMPOTENCY_KEY"
   | "INVALID_ADJUST_ESTIMATE"
+  | "ESTIMATE_REASON_REQUIRED"
+  | "POLICY_VIOLATION"
   | "JIRA_CREDENTIALS_REQUIRED"
   | "WORKLOG_FORBIDDEN"
   | "DUPLICATE_REQUEST"
@@ -226,12 +237,29 @@ export const CreateWorklogSchema = z
       }
     }
 
-    // 4. adjustEstimate (MVP only allows "leave" or undefined)
-    if (body.adjustEstimate !== undefined && body.adjustEstimate !== "leave") {
+    // 4. adjustEstimate: auto | leave | new | manual
+    const adjust = body.adjustEstimate;
+    if (adjust !== undefined && adjust !== "auto" && adjust !== "leave" && adjust !== "new" && adjust !== "manual") {
       worklogIssue(
         ctx,
         "INVALID_ADJUST_ESTIMATE",
-        "MVP chỉ hỗ trợ adjustEstimate='leave' để giữ nguyên Remaining Estimate."
+        "adjustEstimate chỉ nhận auto, leave, new hoặc manual."
+      );
+      return;
+    }
+    if (adjust === "new" && (typeof body.newEstimate !== "string" || !parseJiraDuration(body.newEstimate))) {
+      worklogIssue(
+        ctx,
+        "INVALID_ADJUST_ESTIMATE",
+        "adjustEstimate=new cần newEstimate theo cú pháp Jira (ví dụ 2h)."
+      );
+      return;
+    }
+    if (adjust === "manual" && (typeof body.reduceBy !== "string" || !parseJiraDuration(body.reduceBy))) {
+      worklogIssue(
+        ctx,
+        "INVALID_ADJUST_ESTIMATE",
+        "adjustEstimate=manual cần reduceBy theo cú pháp Jira (ví dụ 1h)."
       );
       return;
     }
@@ -246,14 +274,23 @@ export const CreateWorklogSchema = z
     }
   })
   .transform((raw): CreateWorklogInput => {
-    const body = raw as Record<string, string | null | undefined>;
-    const cleanComment = body.comment?.trim();
+    const body = raw as Record<string, unknown>;
+    const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+    const cleanComment = text(body.comment);
+    const adjust = text(body.adjustEstimate);
     return {
-      timeSpent: body.timeSpent!.trim(),
-      startedAt: body.startedAt!.trim(),
+      timeSpent: text(body.timeSpent),
+      startedAt: text(body.startedAt),
       ...(cleanComment ? { comment: cleanComment } : {}),
-      adjustEstimate: "leave",
-      idempotencyKey: body.idempotencyKey!.trim(),
+      adjustEstimate: (adjust || "leave") as CreateWorklogInput["adjustEstimate"],
+      ...(text(body.newEstimate) ? { newEstimate: text(body.newEstimate) } : {}),
+      ...(text(body.reduceBy) ? { reduceBy: text(body.reduceBy) } : {}),
+      ...(text(body.estimateReason) ? { estimateReason: text(body.estimateReason) } : {}),
+      ...(body.overtime === true ? { overtime: true } : {}),
+      ...(text(body.overtimeReason) ? { overtimeReason: text(body.overtimeReason) } : {}),
+      ...(body.requestApproval === true ? { requestApproval: true } : {}),
+      ...(text(body.approvalReason) ? { approvalReason: text(body.approvalReason) } : {}),
+      idempotencyKey: text(body.idempotencyKey),
     };
   });
 

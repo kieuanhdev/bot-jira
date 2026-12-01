@@ -24,13 +24,14 @@ describe("Notification Preferences API", () => {
   });
 
   describe("KNOWN_TYPES and isKnownType", () => {
-    it("recognizes all 9 system notification types", () => {
+    it("recognizes the system notification types", () => {
       const expected = [
         "comment",
         "issue",
         "release",
         "transition",
         "stale",
+        "worklog",
         "ai",
         "sentry",
         "ci",

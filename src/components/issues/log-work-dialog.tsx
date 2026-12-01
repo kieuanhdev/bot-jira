@@ -115,14 +115,14 @@ export function LogWorkDialog({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-foreground">Ghi chú (Tùy chọn)</span>
+              <span className="font-semibold text-foreground">Mô tả <span className="text-destructive">*</span></span>
               <span className={cn("text-2xs", logComment.length > 4000 ? "text-destructive font-semibold" : "text-muted-foreground")}>
                 {logComment.length} / 4000
               </span>
             </div>
             <Textarea
               rows={3}
-              placeholder="Mô tả công việc đã làm..."
+              placeholder="Mô tả việc đã làm, ít nhất 15 ký tự và 3 từ"
               value={logComment}
               onChange={(e) => onLogCommentChange(e.target.value)}
               disabled={submitting}

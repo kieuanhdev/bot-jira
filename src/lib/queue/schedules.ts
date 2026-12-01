@@ -33,6 +33,11 @@ export function buildScheduleDefinitions(pollIntervalMs: number): ScheduleDefini
     { name: "reconcile-deleted-issues", cron: "*/20 * * * *", options: { singletonSeconds: 1140, expireInSeconds: 900, retryLimit: 1, retryDelay: 60 } },
     // 17:20 Vietnam time: remind assignees of Done tasks whose PR is still unmerged.
     { name: "notify-unmerged-prs", cron: "20 17 * * *", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 2, retryDelay: 60 } },
+    { name: "sync-worklogs", cron: "*/10 * * * *", options: { singletonSeconds: 540, expireInSeconds: 300, retryLimit: 1, retryDelay: 30 } },
+    { name: "worklog-reminder-eod", cron: "30 17 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
+    { name: "worklog-review-morning", cron: "30 9 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
+    { name: "worklog-escalate", cron: "35 9 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 180, retryLimit: 1, retryDelay: 60 } },
+    { name: "standardization-scan", cron: "45 8 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 600, retryLimit: 1, retryDelay: 60 } },
   ];
 }
 

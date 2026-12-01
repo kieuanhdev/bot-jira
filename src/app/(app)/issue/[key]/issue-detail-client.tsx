@@ -20,6 +20,7 @@ import { IssueDetailTabsAi } from "./issue-detail-tabs-ai";
 import { IssueDetailTabsBranches } from "./issue-detail-tabs-branches";
 import { IssueDetailTabsComments } from "./issue-detail-tabs-comments";
 import { LogWorkDialog } from "@/components/issues/log-work-dialog";
+import { ComplianceBanners } from "@/components/issues/compliance-banners";
 import { useIssueDetailController } from "./lib/use-issue-detail-controller";
 
 export function IssueDetailClient({
@@ -99,6 +100,14 @@ export function IssueDetailClient({
         transitions={transitions?.transitions ?? []}
         onToggleWatch={onToggleWatch}
         onTransition={onTransition}
+      />
+
+      <ComplianceBanners
+        jiraKey={issue.jiraKey}
+        points={issue.points}
+        type={issue.type}
+        description={issue.description}
+        priority={issue.priority}
       />
 
       <IssueDetailActions

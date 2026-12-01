@@ -106,6 +106,7 @@ export function mapJiraIssueToCacheData(issue: JiraIssue, context: IssueMappingC
     dueDate: parseJiraDate(fields.duedate as string | undefined) ?? null,
     timeSpent: typeof fields.timespent === "number" ? fields.timespent : null,
     originalEstimateSeconds: originalEstimateSeconds(fields),
+    remainingEstimateSeconds: typeof fields.timeestimate === "number" ? fields.timeestimate : null,
     createdAt: parseJiraDate(fields.created) ?? null,
     updatedAt: parseJiraDate(fields.updated) ?? null,
     lastSyncedAt: syncedAt,

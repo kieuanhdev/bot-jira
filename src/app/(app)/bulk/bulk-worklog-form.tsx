@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatJiraDuration, parseJiraDuration } from "@/lib/worklogs/schema";
+import Link from "next/link";
 import { Clock } from "lucide-react";
 
 export interface BulkWorklogFormProps {
@@ -37,7 +38,8 @@ export function BulkWorklogForm({
           Chế độ Ghi Worklog hàng loạt
         </div>
         <div>
-          Mỗi task đã chọn ({effectiveCount} task) sẽ được cộng thêm thời lượng này vào thời gian đã ghi trên Jira.
+          Mỗi task đã chọn ({effectiveCount} task) sẽ được cộng thêm thời lượng này vào thời gian đã ghi trên Jira. Muốn chia giờ khác nhau cho từng task, dùng{" "}
+          <Link href="/worklog/today" className="font-semibold text-primary">form log cuối ngày</Link>.
           {isWorklogDurationValid && (
             <div className="mt-1 font-semibold text-foreground">
               Tổng thời gian dự kiến ghi nhận: {effectiveCount} × {worklogDuration} ={" "}

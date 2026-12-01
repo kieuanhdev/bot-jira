@@ -30,7 +30,8 @@ export async function POST(
 
   try {
     const boss = await startBoss();
-    const jobId = await boss.send(name, {}, {
+    // `force` lets time-gated jobs (worklog reminders) run outside their window when an admin clicks Run.
+    const jobId = await boss.send(name, { force: true }, {
       singletonKey: `${name}:manual`,
       singletonSeconds: 30,
       retryLimit: 0,

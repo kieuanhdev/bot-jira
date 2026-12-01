@@ -72,7 +72,7 @@ describe("POST /api/admin/jobs/[name]/run", () => {
 
     expect(mocks.send).toHaveBeenCalledWith(
       "check-branches",
-      {},
+      { force: true },
       expect.objectContaining({
         singletonKey: "check-branches:manual",
         singletonSeconds: 30,

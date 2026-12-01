@@ -9,12 +9,20 @@ export function computeWorklogRequestHash(input: {
   startedAt: string;
   comment?: string;
   adjustEstimate?: string;
+  newEstimate?: string;
+  reduceBy?: string;
+  overtime?: boolean;
+  overtimeReason?: string;
 }): string {
   const normalized = JSON.stringify({
     timeSpent: input.timeSpent.trim().toLowerCase(),
     startedAt: new Date(input.startedAt).toISOString(),
     comment: (input.comment ?? "").trim(),
     adjustEstimate: input.adjustEstimate ?? "leave",
+    newEstimate: input.newEstimate ?? "",
+    reduceBy: input.reduceBy ?? "",
+    overtime: Boolean(input.overtime),
+    overtimeReason: input.overtimeReason ?? "",
   });
   return createHash("sha256").update(normalized).digest("hex");
 }

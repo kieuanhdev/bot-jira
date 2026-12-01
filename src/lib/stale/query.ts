@@ -29,6 +29,23 @@ export async function fetchStaleIssues(projects: string[]): Promise<StaleIssueRe
   return issues as unknown as StaleIssueRecord[];
 }
 
+/**
+ * Descriptions are omitted from the bulk fetch to keep it light. The
+ * standardization check only runs on the viewer's own issues, so load those.
+ */
+async function attachOwnDescriptions(issues: StaleIssueRecord[], aliases: string[]): Promise<void> {
+  const lowered = new Set(aliases.map((alias) => alias.toLowerCase()));
+  if (lowered.size === 0) return;
+  const mine = issues.filter((issue) => lowered.has((issue.assigneeJira ?? "").toLowerCase()));
+  if (mine.length === 0) return;
+  const rows = await prisma.issueCache.findMany({
+    where: { jiraKey: { in: mine.map((issue) => issue.jiraKey) } },
+    select: { jiraKey: true, description: true },
+  });
+  const byKey = new Map(rows.map((row) => [row.jiraKey, row.description]));
+  for (const issue of mine) issue.description = byKey.get(issue.jiraKey) ?? null;
+}
+
 export interface StaleUserContext {
   id: string;
   jiraUsername?: string | null;
@@ -65,6 +82,7 @@ export async function executeStaleQuery(
   );
 
   const issues = await fetchStaleIssues(scopedProjects);
+  await attachOwnDescriptions(issues, myAliases);
 
   return computeStaleInsights(issues, {
     allowedProjects,

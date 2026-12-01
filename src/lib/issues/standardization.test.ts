@@ -15,6 +15,8 @@ describe("standardization evaluator", () => {
       fixVersionNames: ["1.0.0"],
       dueDate: "2026-10-15",
       labels: ["flow-feature"],
+      issueType: "Story",
+      description: "Mô tả đủ dài để đạt chuẩn nội dung của task.",
     });
 
     expect(res.status).toBe("complete");
@@ -32,6 +34,8 @@ describe("standardization evaluator", () => {
       fixVersionNames: ["1.0.0"],
       dueDate: "2026-10-15",
       labels: ["flow-feature"],
+      issueType: "Story",
+      description: "Mô tả đủ dài để đạt chuẩn nội dung của task.",
     });
 
     expect(res.status).toBe("complete");
@@ -62,6 +66,8 @@ describe("standardization evaluator", () => {
       fixVersionNames: ["Hotfix-1"],
       dueDate: "2026-10-01",
       labels: ["flow-bug"],
+      issueType: "Bug",
+      description: "Mô tả đủ dài để đạt chuẩn nội dung của task.",
     });
 
     expect(res.policyId).toBe("maintenance-work");
@@ -76,8 +82,8 @@ describe("standardization evaluator", () => {
     });
 
     expect(res.policyId).toBe("default");
-    expect(res.required).toEqual(["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE"]);
-    expect(res.missing).toEqual(["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE"]);
+    expect(res.required).toEqual(["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE", "ISSUE_TYPE", "DESCRIPTION"]);
+    expect(res.missing).toEqual(["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE", "ISSUE_TYPE", "DESCRIPTION"]);
     expect(res.status).toBe("incomplete");
   });
 
@@ -183,7 +189,7 @@ describe("standardization evaluator", () => {
     });
 
     expect(res.status).toBe("unknown");
-    expect(res.unknown).toEqual(["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE"]);
+    expect(res.unknown).toEqual(["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE", "ISSUE_TYPE", "DESCRIPTION"]);
     expect(res.missing).toHaveLength(0);
     expect(res.satisfied).toHaveLength(0);
   });

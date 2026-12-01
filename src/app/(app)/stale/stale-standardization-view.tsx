@@ -41,6 +41,8 @@ export function StandardizationView({
     WORKLOG: 0,
     FIX_VERSION: 0,
     DUE_DATE: 0,
+    ISSUE_TYPE: 0,
+    DESCRIPTION: 0,
   };
   const completePercent = totalActive > 0 ? Math.round((completeCount / totalActive) * 100) : 100;
 

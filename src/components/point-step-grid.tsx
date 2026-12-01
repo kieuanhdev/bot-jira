@@ -2,7 +2,7 @@ import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export const POINT_STEPS = [1, 2, 3, 5, 8, 13, 21];
+export const POINT_STEPS = [1, 2, 3, 5, 8, 13];
 
 /**
  * Story-point picker grid. When `aiPoints` is set, that step carries a ✨ marker

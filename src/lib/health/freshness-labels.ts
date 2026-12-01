@@ -26,6 +26,12 @@ const JOB_LABELS: Record<string, string> = {
   "capture-project-report-snapshots": "Chụp số liệu báo cáo",
   "detect-people-fields": "Dò trường nhân sự",
   "reconcile-deleted-issues": "Dọn issue đã xóa trên Jira",
+  "notify-unmerged-prs": "Nhắc PR chưa merge",
+  "sync-worklogs": "Đồng bộ worklog",
+  "worklog-reminder-eod": "Nhắc log cuối ngày",
+  "worklog-review-morning": "Rà worklog buổi sáng",
+  "worklog-escalate": "Escalate thiếu log",
+  "standardization-scan": "Quét chuẩn hoá task",
 };
 
 /** Job scopes whose suffix after ":" is a Jira project key. */
