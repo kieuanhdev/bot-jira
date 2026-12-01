@@ -2,8 +2,6 @@ import { prisma } from "@/lib/prisma";
 import { bitbucket, isBitbucketPermissionError, type BbPrActivity, type BbPrComment, type BbPullRequest } from "@/lib/bitbucket/client";
 import { notifyPrComment } from "@/lib/bitbucket/notify-pr-comment";
 import { findThreadRoot, flattenCommentTree, threadAuthors } from "@/lib/bitbucket/comment-thread";
-import { jiraUsernameAliases } from "@/lib/user-creds";
-import { safeDecrypt } from "@/lib/crypto";
 import { mapWithConcurrency } from "@/lib/async/concurrency";
 import { guard } from "../guard";
 import type { WorkerLog } from "../guard";
@@ -12,8 +10,6 @@ function extractComments(activity: BbPrActivity): BbPrComment[] {
   return activity.comment ? flattenCommentTree(activity.comment) : [];
 }
 
-import { extractJiraKeys } from "@/lib/bitbucket/branch-linker";
-
 /**
  * Repos scanned at the same time. A full scan covers 80+ repos and used to take
  * 10–15 minutes one repo after another. Each repo has its own cursor and the
@@ -21,58 +17,12 @@ import { extractJiraKeys } from "@/lib/bitbucket/branch-linker";
  */
 export const PR_COMMENT_REPO_CONCURRENCY = 4;
 
-const MAX_CLOSED_PR_AGE_MS = 180 * 24 * 3600 * 1000; // 180 days (~6 months)
-
 /**
- * Determine if a pull request should be scanned for comments.
- * - Always scan OPEN PRs.
- * - For MERGED/DECLINED PRs: scan if the PR was updated within the last 180 days
- *   AND (its author or at least one reviewer matches a registered bot-jira user,
- *        OR its branch/title links to a registered user's Jira task/watched issue).
+ * Only open pull requests are scanned. Comments on merged or declined PRs are
+ * deliberately ignored: nobody needs a notification for a PR that is finished.
  */
-export function isPrCandidate(
-  pr: BbPullRequest,
-  userTokens: Set<string>,
-  registeredJiraKeys: Set<string> = new Set()
-): boolean {
-  if (pr.state === "OPEN" || !pr.state) return true;
-
-  if (userTokens.size === 0 && registeredJiraKeys.size === 0) return false;
-
-  if (pr.updatedDate && Date.now() - pr.updatedDate > MAX_CLOSED_PR_AGE_MS) {
-    return false;
-  }
-
-  const authorName = pr.author?.user?.name?.toLowerCase();
-  const authorEmail = pr.author?.user?.emailAddress?.toLowerCase();
-  if (authorName && (userTokens.has(authorName) || jiraUsernameAliases(authorName).some((a) => userTokens.has(a)))) {
-    return true;
-  }
-  if (authorEmail && userTokens.has(authorEmail)) {
-    return true;
-  }
-
-  if (pr.reviewers) {
-    for (const r of pr.reviewers) {
-      const revName = r.user?.name?.toLowerCase();
-      const revEmail = r.user?.emailAddress?.toLowerCase();
-      if (revName && (userTokens.has(revName) || jiraUsernameAliases(revName).some((a) => userTokens.has(a)))) {
-        return true;
-      }
-      if (revEmail && userTokens.has(revEmail)) {
-        return true;
-      }
-    }
-  }
-
-  if (registeredJiraKeys.size > 0) {
-    const keysInBranch = extractJiraKeys(pr.fromRef?.branch);
-    if (keysInBranch.some((k) => registeredJiraKeys.has(k.toUpperCase()))) return true;
-    const keysInTitle = extractJiraKeys(pr.title);
-    if (keysInTitle.some((k) => registeredJiraKeys.has(k.toUpperCase()))) return true;
-  }
-
-  return false;
+export function isPrCandidate(pr: BbPullRequest): boolean {
+  return pr.state === "OPEN" || !pr.state;
 }
 
 /**
@@ -91,54 +41,6 @@ export async function runPollPrComments(): Promise<WorkerLog> {
     return guard(false, "Bitbucket not configured in env or user settings");
   }
 
-  // Build a lookup set of registered user usernames/aliases/emails and associated Jira keys
-  const userTokens = new Set<string>();
-  const registeredJiraKeys = new Set<string>();
-  try {
-    const registeredUsers = await prisma.user.findMany({
-      select: { id: true, jiraUsername: true, email: true, bitbucketUserEnc: true },
-    });
-    for (const u of registeredUsers) {
-      if (u.jiraUsername) {
-        for (const a of jiraUsernameAliases(u.jiraUsername)) {
-          userTokens.add(a.toLowerCase());
-        }
-      }
-      if (u.email) {
-        userTokens.add(u.email.toLowerCase().trim());
-      }
-      if (u.bitbucketUserEnc) {
-        const dec = safeDecrypt(u.bitbucketUserEnc);
-        if (dec) {
-          for (const a of jiraUsernameAliases(dec)) {
-            userTokens.add(a.toLowerCase());
-          }
-        }
-      }
-    }
-
-    if (prisma.issueCache && userTokens.size > 0) {
-      const issues = await prisma.issueCache.findMany({
-        where: { assigneeJira: { in: Array.from(userTokens) } },
-        select: { jiraKey: true },
-      });
-      for (const i of issues) {
-        registeredJiraKeys.add(i.jiraKey.toUpperCase());
-      }
-    }
-
-    if (prisma.watch) {
-      const watched = await prisma.watch.findMany({
-        select: { jiraKey: true },
-      });
-      for (const w of watched) {
-        registeredJiraKeys.add(w.jiraKey.toUpperCase());
-      }
-    }
-  } catch {
-    /* fallback to empty tokens if user table query fails */
-  }
-
   const errors: string[] = [];
   let checkedRepos = 0;
   let checkedPrs = 0;
@@ -154,12 +56,10 @@ export async function runPollPrComments(): Promise<WorkerLog> {
         where: { integration_scope: { integration: "bitbucket", scope } },
       });
 
-      // Quét các PR (OPEN + các PR merged/declined gần đây)
-      const prs = typeof bitbucket.listPullRequests === "function"
-        ? await bitbucket.listPullRequests(repo, creds, 2)
-        : await bitbucket.listOpenPullRequests(repo, creds);
+      // Chỉ quét các PR đang mở; PR đã merge/decline không còn cần theo dõi bình luận.
+      const prs = await bitbucket.listOpenPullRequests(repo, creds);
 
-      const candidatePrs = prs.filter((pr) => isPrCandidate(pr, userTokens, registeredJiraKeys));
+      const candidatePrs = prs.filter(isPrCandidate);
       checkedPrs += candidatePrs.length;
 
       const baselineCursor = cursorRecord?.cursor ? Number(cursorRecord.cursor) : 0;
@@ -167,11 +67,9 @@ export async function runPollPrComments(): Promise<WorkerLog> {
       const isInitialRun = !cursorRecord || !cursorRecord.cursor;
 
       for (const pr of candidatePrs) {
-        // Đối với OPEN PR: Bitbucket tự động cập nhật pr.updatedDate khi có comment.
-        // Có thể bỏ qua nếu updatedDate <= baselineCursor.
-        // Đối với MERGED PR: Bitbucket KHÔNG cập nhật pr.updatedDate khi có comment mới,
-        // nên không được bỏ qua bằng pr.updatedDate.
-        if (pr.state === "OPEN" && !isInitialRun && baselineCursor > 0 && pr.updatedDate && pr.updatedDate <= baselineCursor) {
+        // Bitbucket tự động cập nhật pr.updatedDate của PR đang mở khi có comment,
+        // nên có thể bỏ qua nếu updatedDate <= baselineCursor.
+        if (!isInitialRun && baselineCursor > 0 && pr.updatedDate && pr.updatedDate <= baselineCursor) {
           continue;
         }
 
