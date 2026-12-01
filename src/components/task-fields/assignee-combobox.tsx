@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { JiraAvatar } from "@/components/jira-avatar";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useFrequentAssignees } from "@/hooks/use-frequent-assignees";
 
 type AssigneeOption = {
   id: string;
@@ -56,9 +57,22 @@ export function AssigneeCombobox({
     staleTime: 30_000,
   });
 
-  const users = data ?? [];
-  const pending = isFetching || query !== typed;
-  const showList = open && typed.length >= 2;
+  const frequent = useFrequentAssignees(projectKey);
+  // Empty query: offer the people this user assigns to most. Typed query: Jira
+  // results, with those same people ranked first.
+  const showFrequent = typed.length === 0 && frequent.length > 0;
+  const users = useMemo<AssigneeOption[]>(() => {
+    if (showFrequent) {
+      return frequent.map((username) => ({ id: username, username, displayName: username }));
+    }
+    const found = data ?? [];
+    if (frequent.length === 0) return found;
+    const rank = new Map(frequent.map((name, i) => [name.toLowerCase(), i]));
+    const rankOf = (u: AssigneeOption) => rank.get(u.username.toLowerCase()) ?? Infinity;
+    return [...found].sort((a, b) => rankOf(a) - rankOf(b));
+  }, [showFrequent, frequent, data]);
+  const pending = !showFrequent && (isFetching || query !== typed);
+  const showList = open && (typed.length >= 2 || showFrequent);
   const activeValue = users.some((u) => u.username === highlighted) ? highlighted : (users[0]?.username ?? "");
 
   const displayValue = selectedDisplay ?? value ?? "";
@@ -146,6 +160,9 @@ export function AssigneeCombobox({
             </div>
           ) : (
             <CommandList className="max-h-52 p-0">
+              {showFrequent && (
+                <div className="px-2.5 pt-1.5 pb-1 text-2xs font-medium text-muted-foreground">Hay assign</div>
+              )}
               {users.map((user) => (
                 <CommandItem
                   key={user.id}
