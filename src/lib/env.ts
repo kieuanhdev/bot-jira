@@ -191,6 +191,9 @@ export const env = {
   openaiBaseUrl: str("OPENAI_BASE_URL", "https://api.openai.com/v1"),
   openaiApiKey: str("OPENAI_API_KEY"),
   openaiModel: str("OPENAI_MODEL", "gpt-4o-mini"),
+  // Ask the gateway for JSON mode (response_format json_object). Turned off
+  // automatically for the process when the gateway rejects the field.
+  aiJsonMode: bool("AI_JSON_MODE", true),
   // Comma-separated allowed point values, e.g. "1,2,3,5,8,13"
   pointScale: str("POINT_SCALE", "1,2,3,5,8,13"),
   // When true, the ai-score cron auto-scores new unscored issues.

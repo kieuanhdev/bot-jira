@@ -22,8 +22,26 @@ import {
  * fabricated. releaseCheck() throws on failure so callers can mark the gate
  * `unknown`.
  */
+/**
+ * Every caller parses the reply as one JSON object, so say so up front: small
+ * local models follow a system message far better than a note at the end of
+ * a long user prompt.
+ */
+export const JSON_SYSTEM_PROMPT =
+  "You are an assistant inside a Jira task-management tool. Reply with exactly one valid JSON object, shaped as the user message asks. Do not wrap it in markdown fences and do not write anything before or after it. Write the text fields in the language the user message asks for.";
+
+/** Error text of a gateway that does not support `response_format`. */
+const JSON_MODE_REJECTED = /response_format|json_object|json mode|guided/i;
+
 export class OpenAIProvider implements LLMProvider {
   readonly name = `openai:${env.openaiModel}`;
+
+  /**
+   * Ask for JSON mode (`response_format: json_object`) while the gateway
+   * accepts it. Local OpenAI-compatible servers that reject the field turn it
+   * off for the rest of the process instead of failing every call.
+   */
+  private jsonMode = env.aiJsonMode;
 
   async generate(prompt: string, timeoutMs = 25_000): Promise<string> {
     if (!hasOpenAiConfig()) {
@@ -33,41 +51,17 @@ export class OpenAIProvider implements LLMProvider {
       });
     }
 
-    const url = `${env.openaiBaseUrl.replace(/\/$/, "")}/chat/completions`;
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        method: "POST",
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${env.openaiApiKey}`,
-        },
-        body: JSON.stringify({
-          model: env.openaiModel,
-          stream: false,
-          temperature: 0.2,
-          max_tokens: 1536,
-          messages: [{ role: "user", content: prompt }],
-        }),
-      });
-    } catch (err) {
-      const rawMsg = err instanceof Error ? err.message : String(err);
-      throw new AiProviderError(`OpenAI request failed: ${rawMsg}`, {
-        provider: this.name,
-        retryable: true,
-        cause: err,
-      });
+    let res = await this.post(prompt, timeoutMs, this.jsonMode);
+    if (!res.ok && this.jsonMode && (res.status === 400 || res.status === 422)) {
+      const text = await res.text().catch(() => "");
+      if (!JSON_MODE_REJECTED.test(text)) throw this.httpError(res.status, text);
+      this.jsonMode = false;
+      res = await this.post(prompt, timeoutMs, false);
     }
 
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      const isRetryable = res.status === 429 || (res.status >= 500 && res.status < 600);
-      throw new AiProviderError(`OpenAI ${res.status}: ${text.slice(0, 200)}`, {
-        provider: this.name,
-        status: res.status,
-        retryable: isRetryable,
-      });
+      throw this.httpError(res.status, text);
     }
 
     let data: unknown;
@@ -82,6 +76,47 @@ export class OpenAIProvider implements LLMProvider {
     }
 
     return extractOpenAiContent(data);
+  }
+
+  private async post(prompt: string, timeoutMs: number, jsonMode: boolean): Promise<Response> {
+    const url = `${env.openaiBaseUrl.replace(/\/$/, "")}/chat/completions`;
+    try {
+      return await fetch(url, {
+        method: "POST",
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.openaiApiKey}`,
+        },
+        body: JSON.stringify({
+          model: env.openaiModel,
+          stream: false,
+          temperature: 0.2,
+          max_tokens: 1536,
+          ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+          messages: [
+            { role: "system", content: JSON_SYSTEM_PROMPT },
+            { role: "user", content: prompt },
+          ],
+        }),
+      });
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      throw new AiProviderError(`OpenAI request failed: ${rawMsg}`, {
+        provider: this.name,
+        retryable: true,
+        cause: err,
+      });
+    }
+  }
+
+  private httpError(status: number, text: string): AiProviderError {
+    const isRetryable = status === 429 || (status >= 500 && status < 600);
+    return new AiProviderError(`OpenAI ${status}: ${text.slice(0, 200)}`, {
+      provider: this.name,
+      status,
+      retryable: isRetryable,
+    });
   }
 
   async estimate(input: AiScoreInput) {

@@ -164,7 +164,7 @@ export async function registerWorkers(
     }
     return recordRun("poll-pr-comments", runPollPrComments);
   });
-  await boss.work("ai-score", async () => recordRun("ai-score", runAiScore));
+  await boss.work("ai-score", async () => recordRun("ai-score", () => runAiScore()));
   await boss.work("ai-type-check", async () => recordRun("ai-type-check", () => runAiTypeCheck()));
   await boss.work("sentry-import", async () => recordRun("sentry-import", runSentryImport));
   await boss.work("stale-detect", async () => recordRun("stale-detect", runStaleDetect));

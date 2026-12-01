@@ -2,12 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { aiProvider, AI_PROMPT_VERSION } from "@/lib/ai";
 import { AiUnavailableError } from "@/lib/ai/provider";
 import { buildEstimateInput } from "@/lib/ai/estimation-input";
+import { clearAiFailure, notWaitingAfterAiFailure, recordAiFailure } from "@/lib/ai/failures";
 import { guard, hasLLMConfig, env } from "../guard";
 import type { WorkerLog } from "../guard";
 
 const BATCH = 5;
 
-export async function runAiScore(): Promise<WorkerLog> {
+export async function runAiScore(now = new Date()): Promise<WorkerLog> {
   if (!env.aiAutoScore) return guard(true, "AI auto-score disabled (AI_AUTO_SCORE=false)");
   if (!hasLLMConfig()) return guard(hasLLMConfig(), `LLM provider "${env.llmProvider}" not configured`);
 
@@ -22,6 +23,7 @@ export async function runAiScore(): Promise<WorkerLog> {
       aiScore: null,
       points: null,
       status: { not: "Done" },
+      ...notWaitingAfterAiFailure("score", now),
       ...(disabledProjects.length > 0 ? { NOT: { projectKey: { in: disabledProjects } } } : {}),
     },
     orderBy: { updatedAt: "desc" },
@@ -67,8 +69,10 @@ export async function runAiScore(): Promise<WorkerLog> {
           promptVersion: AI_PROMPT_VERSION,
         },
       });
+      await clearAiFailure("score", issue.jiraKey);
       scored++;
     } catch (e) {
+      await recordAiFailure("score", issue.jiraKey, e, now);
       // M7-03/DoD: AI failures must NOT be persisted as real estimates. Log
       // and skip so the next run can retry; nothing fake is written to Jira.
       if (e instanceof AiUnavailableError) {

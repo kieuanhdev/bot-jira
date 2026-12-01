@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { OpenAIProvider } from "./openai";
+import { JSON_SYSTEM_PROMPT, OpenAIProvider } from "./openai";
 import { createProvider } from "./index";
 import { AiProviderError, AiUnavailableError, isAiUnavailable } from "./errors";
 import { env } from "@/lib/env";
@@ -55,6 +55,48 @@ describe("AI Providers & Boundary", () => {
       expect(res.suggestedPoints).toBe(5);
       expect(res.confidence).toBe(0.85);
       expect(res.reasoning).toBe("Medium complexity");
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends a JSON system message and asks for JSON mode", async () => {
+      const provider = new OpenAIProvider();
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: "{\"a\":1}" } }] }),
+      });
+
+      await provider.generate("prompt");
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(body.response_format).toEqual({ type: "json_object" });
+      expect(body.messages).toEqual([
+        { role: "system", content: JSON_SYSTEM_PROMPT },
+        { role: "user", content: "prompt" },
+      ]);
+    });
+
+    it("drops JSON mode for good when the gateway rejects response_format", async () => {
+      const provider = new OpenAIProvider();
+      const ok = { ok: true, json: async () => ({ choices: [{ message: { content: "{}" } }] }) };
+      mockFetch
+        .mockResolvedValueOnce({ ok: false, status: 400, text: async () => "Unsupported parameter: response_format" })
+        .mockResolvedValueOnce(ok)
+        .mockResolvedValueOnce(ok);
+
+      await expect(provider.generate("p1")).resolves.toBe("{}");
+      await provider.generate("p2");
+
+      const bodies = mockFetch.mock.calls.map((call) => JSON.parse(call[1].body));
+      expect(bodies[0].response_format).toBeDefined();
+      expect(bodies[1].response_format).toBeUndefined();
+      expect(bodies[2].response_format).toBeUndefined();
+    });
+
+    it("does not retry an unrelated 400 without JSON mode", async () => {
+      const provider = new OpenAIProvider();
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 400, text: async () => "context length exceeded" });
+
+      await expect(provider.generate("p")).rejects.toThrow("OpenAI 400: context length exceeded");
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
