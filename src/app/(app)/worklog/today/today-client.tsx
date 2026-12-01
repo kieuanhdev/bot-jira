@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ClipboardCheck, Clock, GitCommitHorizontal, Plus, Sparkles, Trash2, Users } from "lucide-react";
-import { api, getErrorMessage } from "@/lib/api-client";
+import { api, describeErrorBody, getErrorMessage } from "@/lib/api-client";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { formatClock } from "@/lib/worklogs/policy";
 import { needsEvidenceNote } from "@/lib/worklogs/suggest";
@@ -42,9 +42,14 @@ type Line = {
 };
 
 type BatchResult = {
-  results: Array<{ jiraKey: string; status: number; body: { error?: string } }>;
+  results: Array<{ jiraKey: string; status: number; body: { error?: string; violations?: Array<{ level: string; message: string }>; issues?: Array<{ path: string; message: string }> } }>;
   failed: number;
 };
+
+/** Every blocking reason the server found, not just the first, so one retry is enough. */
+function lineErrorText(body: Parameters<typeof describeErrorBody>[0]): string {
+  return describeErrorBody(body) ?? "Lỗi";
+}
 
 const QUICK = [
   { label: "30m", value: "30m" },
@@ -138,7 +143,7 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
       }),
     onSuccess: async (result) => {
       const failedByKey = new Map(
-        result.results.filter((item) => item.status >= 400).map((item) => [item.jiraKey, item.body.error ?? "Lỗi"])
+        result.results.filter((item) => item.status >= 400).map((item) => [item.jiraKey, lineErrorText(item.body)])
       );
       const sentIds = new Set(selected.map((line) => line.id));
       // Keep failed lines with their error; drop lines that were written.
