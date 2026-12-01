@@ -8,6 +8,7 @@ import { dayTargets } from "@/lib/worklogs/policy";
 import { buildLeadDigest, shouldEscalateMissingLogs, shouldSendWorklogReminder } from "@/lib/worklogs/reminders";
 import { notifyUser } from "@/lib/notify";
 import { loadProjectTeams, type TeamMember } from "@/lib/worklogs/team";
+import { ensureJiraTokenUsable, warnExpiringJiraTokens } from "@/lib/worklogs/token-alerts";
 import type { WorkerLog } from "../guard";
 
 function inWindow(now: Date, fromHour: number, toHour: number): boolean {
@@ -22,6 +23,10 @@ async function reminderUsers() {
       id: true,
       displayName: true,
       jiraUsername: true,
+      jiraUserEnc: true,
+      jiraTokenEnc: true,
+      jiraAuth: true,
+      jiraVerifiedAt: true,
       preferences: { select: { disabledTypes: true } },
     },
   });
@@ -59,7 +64,13 @@ export async function runWorklogReminderEod(now = new Date(), options: ReminderR
   const today = workDateKey(now);
   if (!options.force && !isWorkingDay(today, calendar)) return { ok: true, skipped: true, reason: "not_a_working_day" };
   let notified = 0;
+  let tokenInvalid = 0;
   for (const user of await reminderUsers()) {
+    const token = await ensureJiraTokenUsable(user);
+    if (!token.usable) {
+      if (token.alerted) tokenInvalid += 1;
+      continue;
+    }
     const totals = await getDailyTotals(user.id, today, today);
     const logged = totals[0]?.seconds ?? 0;
     const leave = await prisma.leaveDay.findUnique({ where: { userId_date: { userId: user.id, date: today } } });
@@ -83,7 +94,7 @@ export async function runWorklogReminderEod(now = new Date(), options: ReminderR
     });
     notified += 1;
   }
-  return { ok: true, stats: { notified } };
+  return { ok: true, stats: { notified, tokenInvalid } };
 }
 
 export async function runWorklogReviewMorning(now = new Date(), options: ReminderRunOptions = {}): Promise<WorkerLog> {
@@ -93,8 +104,16 @@ export async function runWorklogReviewMorning(now = new Date(), options: Reminde
   if (!options.force && !isWorkingDay(today, calendar)) return { ok: true, skipped: true, reason: "not_a_working_day" };
   const previous = previousWorkingDay(today, calendar);
   let reminded = 0;
+  let tokenInvalid = 0;
+  let tokenExpiring = 0;
   const users = await reminderUsers();
   for (const user of users) {
+    const token = await ensureJiraTokenUsable(user);
+    if (!token.usable) {
+      if (token.alerted) tokenInvalid += 1;
+      continue;
+    }
+    if (token.valid) tokenExpiring += await warnExpiringJiraTokens(user, now);
     const totals = await getDailyTotals(user.id, previous, previous);
     const logged = totals[0]?.seconds ?? 0;
     const leave = await prisma.leaveDay.findUnique({ where: { userId_date: { userId: user.id, date: previous } } });
@@ -183,7 +202,7 @@ export async function runWorklogReviewMorning(now = new Date(), options: Reminde
       digests += 1;
     }
   }
-  return { ok: true, stats: { reminded, digests } };
+  return { ok: true, stats: { reminded, digests, tokenInvalid, tokenExpiring } };
 }
 
 export async function runWorklogEscalate(now = new Date(), options: ReminderRunOptions = {}): Promise<WorkerLog> {

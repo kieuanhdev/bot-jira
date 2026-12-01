@@ -124,8 +124,10 @@ File: `src/lib/queue/workers/worklog-reminders.ts` (+ test hiện có của file
 - Cảnh báo sắp hết hạn: **chỉ trong `runWorklogReviewMorning`** (T2–T6 09:30), với người có token `"valid"`: `listExpiringJiraTokens(auth, now)`; với mỗi token: `eventKey = \`jira-token-expiring:${user.id}:${token.id}\``, chưa gửi thì `notifyUser({ type: "system", severity: "warning", title: \`Token Jira "${token.name}" hết hạn ngày ${dd/MM/yyyy theo giờ VN}\`, body: "Nếu đây là token bạn đang dùng cho web này, hãy tạo token mới trên Jira và cập nhật trong Cài đặt trước ngày đó.", link: "/settings", eventKey })`. Dùng helper format ngày có sẵn trong `src/lib/date` / `src/lib/format/time.ts` nếu có, theo `APP_TIMEZONE`. Đếm `tokenExpiring` vào `stats`.
 - Không đổi phần lead digest / escalate (ngoài phạm vi).
 - Các lời gọi Jira chạy tuần tự từng người là chấp nhận được (team vài chục người).
-- [ ] Test: người token invalid → không nhắc log, nhận 1 thông báo, chạy lần 2 không nhận thêm; token unknown → vẫn nhắc như cũ; token sắp hết hạn → 1 thông báo/token, chạy lại không lặp.
-- [ ] Commit: `feat(worklog): pause reminders and warn when the Jira token is dead or expiring`
+- [x] Test: người token invalid → không nhắc log, nhận 1 thông báo, chạy lần 2 không nhận thêm; token unknown → vẫn nhắc như cũ; token sắp hết hạn → 1 thông báo/token, chạy lại không lặp.
+- [x] Commit: `feat(worklog): pause reminders and warn when the Jira token is dead or expiring`
+
+Ghi chú khi làm: thông báo token dùng type `"worklog"` thay cho `"system"` như dự kiến ban đầu, vì `"system"` nằm trong `DEFAULT_DISABLED_NOTIFICATION_TYPES` nên hầu hết người dùng sẽ không nhận được. Helper nằm ở `src/lib/worklogs/token-alerts.ts`.
 
 QA tay (dev): với Jira công ty, gọi thử `GET /rest/pat/latest/tokens` bằng PAT để xác nhận endpoint tồn tại; nếu 404 thì phần cảnh báo trước 7 ngày sẽ không bao giờ bắn (đúng thiết kế).
 
