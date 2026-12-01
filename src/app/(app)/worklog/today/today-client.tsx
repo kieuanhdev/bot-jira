@@ -1,195 +1,536 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock } from "lucide-react";
-import { api } from "@/lib/api-client";
-import { safeRandomUUID } from "@/lib/utils";
+import { ChevronDown, Clock, GitCommitHorizontal, Plus, Sparkles, Trash2 } from "lucide-react";
+import { api, getErrorMessage } from "@/lib/api-client";
+import { cn, safeRandomUUID } from "@/lib/utils";
 import { formatClock } from "@/lib/worklogs/policy";
+import { parseJiraDuration } from "@/lib/worklogs/schema";
+import type { SuggestionItem, SuggestionsPayload } from "@/lib/worklogs/suggestions";
 import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
+import { EstimateSummary } from "@/components/worklogs/estimate-summary";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 
-type Suggestion = { jiraKey: string; summary: string; hint: string };
-type TodayPayload = {
-  loggedSeconds: number;
-  targetSeconds: number;
-  logDates?: { today: string; previous: string };
-};
 type Line = {
+  id: string;
   jiraKey: string;
+  included: boolean;
   timeSpent: string;
   comment: string;
-  idempotencyKey: string;
   overtime: boolean;
   overtimeReason: string;
-  adjustEstimate: "auto" | "leave";
+  newRemaining: string;
+  estimateReason: string;
+  error: string | null;
+  suggestion: SuggestionItem | null;
+};
+
+type BatchResult = {
+  results: Array<{ jiraKey: string; status: number; body: { error?: string } }>;
+  failed: number;
 };
 
 const QUICK = [
-  { label: "0.5h", value: "30m" },
+  { label: "30m", value: "30m" },
   { label: "1h", value: "1h" },
   { label: "2h", value: "2h" },
   { label: "4h", value: "4h" },
 ];
 
+function dayLabel(key: string): string {
+  const [, m, d] = key.split("-");
+  return `${d}/${m}`;
+}
+
 function startedFor(workDate: string): string {
   return new Date(`${workDate}T09:00:00+07:00`).toISOString();
 }
 
+function linesFrom(data: SuggestionsPayload): Line[] {
+  return data.items.map((item) => ({
+    id: safeRandomUUID(),
+    jiraKey: item.jiraKey,
+    // Pre-tick only tasks with a suggested share of the day.
+    included: item.suggestedSeconds > 0,
+    timeSpent: item.suggestedTimeSpent,
+    comment: item.suggestedComment,
+    overtime: false,
+    overtimeReason: "",
+    newRemaining: "",
+    estimateReason: "",
+    error: null,
+    suggestion: item,
+  }));
+}
+
+function blankLine(): Line {
+  return {
+    id: safeRandomUUID(),
+    jiraKey: "",
+    included: true,
+    timeSpent: "",
+    comment: "",
+    overtime: false,
+    overtimeReason: "",
+    newRemaining: "",
+    estimateReason: "",
+    error: null,
+    suggestion: null,
+  };
+}
+
 export function TodayWorklogClient() {
   const queryClient = useQueryClient();
-  const [day, setDay] = useState<"today" | "yesterday">("today");
-  const [lines, setLines] = useState<Line[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [date, setDate] = useState<string | null>(null);
+  // Edits are kept per day so switching days does not mix lines.
+  const [drafts, setDrafts] = useState<Record<string, Line[]>>({});
+  const [message, setMessage] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
   const [leaveHalf, setLeaveHalf] = useState(true);
 
-  const suggestions = useQuery({
-    queryKey: ["worklogs", "suggestions"],
-    queryFn: () => api<{ items: Suggestion[] }>("/api/worklogs/suggestions"),
+  const query = useQuery({
+    queryKey: ["worklogs", "suggestions", date ?? "today"],
+    queryFn: () =>
+      api<SuggestionsPayload>(`/api/worklogs/suggestions${date ? `?date=${encodeURIComponent(date)}` : ""}`),
   });
-  const today = useQuery({
-    queryKey: ["worklogs", "today"],
-    queryFn: () => api<TodayPayload>("/api/me/worklogs/today"),
-  });
+  const data = query.data;
+  const workDate = data?.workDate ?? "";
+  const lines = useMemo(() => (data ? drafts[workDate] ?? linesFrom(data) : []), [data, drafts, workDate]);
 
-  const seeded = useMemo(() => {
-    if (lines.length > 0 || !suggestions.data) return lines;
-    return suggestions.data.items.map((item) => ({
-      jiraKey: item.jiraKey,
-      timeSpent: "",
-      comment: item.hint === "Có commit/PR hôm nay" ? item.summary : "",
-      idempotencyKey: safeRandomUUID(),
-      overtime: false,
-      overtimeReason: "",
-      adjustEstimate: item.hint.includes("sprint") ? "leave" as const : "auto" as const,
-    }));
-  }, [lines, suggestions.data]);
+  const setLines = (next: Line[]) => setDrafts((prev) => ({ ...prev, [workDate]: next }));
+  const update = (id: string, patch: Partial<Line>) =>
+    setLines(lines.map((line) => (line.id === id ? { ...line, ...patch, error: null } : line)));
 
-  const visible = lines.length > 0 ? lines : seeded;
-
-  function update(index: number, patch: Partial<Line>) {
-    const next = [...visible];
-    next[index] = { ...next[index], ...patch };
-    setLines(next);
-  }
+  const plannedSeconds = lines
+    .filter((line) => line.included)
+    .reduce((sum, line) => sum + (parseJiraDuration(line.timeSpent) ?? 0), 0);
+  const selected = lines.filter((line) => line.included && line.timeSpent.trim() && line.jiraKey.trim());
 
   const submit = useMutation({
     mutationFn: () =>
-      api<{ results: Array<{ jiraKey: string; status: number; body: { error?: string } }>; failed: number }>(
-        "/api/worklogs/batch",
-        {
-          method: "POST",
-          body: {
-            lines: visible
-              .filter((line) => line.timeSpent.trim())
-              .map((line) => ({
-                ...line,
-                startedAt: startedFor(
-                  day === "today"
-                    ? today.data?.logDates?.today ?? new Date().toISOString().slice(0, 10)
-                    : today.data?.logDates?.previous ?? new Date().toISOString().slice(0, 10)
-                ),
-              })),
-          },
-        }
-      ),
+      api<BatchResult>("/api/worklogs/batch", {
+        method: "POST",
+        body: {
+          lines: selected.map((line) => ({
+            jiraKey: line.jiraKey.trim().toUpperCase(),
+            timeSpent: line.timeSpent.trim(),
+            comment: line.comment.trim(),
+            startedAt: startedFor(workDate),
+            idempotencyKey: line.id,
+            overtime: line.overtime,
+            overtimeReason: line.overtimeReason,
+            ...(line.newRemaining.trim()
+              ? {
+                  adjustEstimate: "new" as const,
+                  newEstimate: line.newRemaining.trim(),
+                  estimateReason: line.estimateReason.trim(),
+                }
+              : { adjustEstimate: "auto" as const }),
+          })),
+        },
+      }),
     onSuccess: async (result) => {
-      const failed = result.results.filter((item) => item.status >= 400);
-      setLines(visible.filter((line) => failed.some((item) => item.jiraKey === line.jiraKey)));
-      setMessage(failed.length === 0 ? "Đã ghi worklog." : `${failed.length} dòng chưa ghi được. Sửa rồi gửi lại.`);
+      const failedByKey = new Map(
+        result.results.filter((item) => item.status >= 400).map((item) => [item.jiraKey, item.body.error ?? "Lỗi"])
+      );
+      const sentIds = new Set(selected.map((line) => line.id));
+      // Keep failed lines with their error; drop lines that were written.
+      setLines(
+        lines
+          .filter((line) => !sentIds.has(line.id) || failedByKey.has(line.jiraKey.trim().toUpperCase()))
+          .map((line) =>
+            sentIds.has(line.id)
+              ? { ...line, id: safeRandomUUID(), error: failedByKey.get(line.jiraKey.trim().toUpperCase()) ?? null }
+              : line
+          )
+      );
+      setMessage(
+        failedByKey.size === 0
+          ? { tone: "success", text: `Đã ghi ${selected.length} worklog.` }
+          : { tone: "warning", text: `${failedByKey.size} dòng chưa ghi được. Xem lỗi ở từng dòng.` }
+      );
+      await queryClient.invalidateQueries({ queryKey: ["worklogs", "today"] });
+    },
+    onError: (error) => setMessage({ tone: "warning", text: `Không gửi được: ${getErrorMessage(error)}` }),
+  });
+
+  const declareLeave = useMutation({
+    mutationFn: () => api("/api/worklogs/leave", { method: "POST", body: { date: workDate, half: leaveHalf } }),
+    onSuccess: async () => {
+      setMessage({
+        tone: "success",
+        text: leaveHalf ? `Đã khai nghỉ nửa ngày ${dayLabel(workDate)}. Mục tiêu còn 4h.` : `Đã khai nghỉ cả ngày ${dayLabel(workDate)}.`,
+      });
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[workDate];
+        return next;
+      });
       await queryClient.invalidateQueries({ queryKey: ["worklogs"] });
     },
   });
 
+  const reload = async () => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[workDate];
+      return next;
+    });
+    await query.refetch();
+  };
+
+  const total = (data?.loggedSeconds ?? 0) + plannedSeconds;
+  const target = data?.targetSeconds ?? 8 * 3600;
+
   return (
     <PageContainer>
-      <div className="space-y-6 pb-12">
+      <div className="space-y-5 pb-28">
         <PageHeader
           icon={Clock}
-          title="Log cuối ngày"
-          description="Gợi ý task hôm nay. Mỗi dòng một worklog, mô tả bắt buộc, chỉ hôm nay hoặc hôm qua."
+          title="Log work"
+          description="App gợi ý task, mô tả và số giờ từ commit, PR, chuyển trạng thái và comment của bạn. Xem lại rồi bấm Ghi."
         />
-        <div className="flex gap-2">
-          <Button type="button" variant={day === "today" ? "default" : "outline"} onClick={() => setDay("today")}>
-            Hôm nay {today.data?.logDates?.today ? `(${today.data.logDates.today})` : ""}
-          </Button>
-          <Button type="button" variant={day === "yesterday" ? "default" : "outline"} onClick={() => setDay("yesterday")}>
-            Ngày làm việc trước {today.data?.logDates?.previous ? `(${today.data.logDates.previous})` : ""}
-          </Button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {data ? (
+            <>
+              <Button
+                type="button"
+                className="cursor-pointer"
+                variant={workDate === data.allowedDates.today ? "default" : "outline"}
+                onClick={() => setDate(data.allowedDates.today)}
+              >
+                Hôm nay ({dayLabel(data.allowedDates.today)})
+              </Button>
+              <Button
+                type="button"
+                className="cursor-pointer"
+                variant={workDate === data.allowedDates.previous ? "default" : "outline"}
+                onClick={() => setDate(data.allowedDates.previous)}
+              >
+                Ngày làm việc trước ({dayLabel(data.allowedDates.previous)})
+              </Button>
+              <Button type="button" variant="ghost" size="sm" className="cursor-pointer" onClick={() => void reload()}>
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                Gợi ý lại
+              </Button>
+            </>
+          ) : null}
         </div>
-        <form
-          className="flex flex-wrap items-center gap-2 text-sm"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const date = day === "today" ? today.data?.logDates?.today : today.data?.logDates?.previous;
-            if (!date) return;
-            await api("/api/worklogs/leave", { method: "POST", body: { date, half: leaveHalf } });
-            setMessage(leaveHalf ? `Đã khai nghỉ nửa ngày ${date}. Mục tiêu còn 4h.` : `Đã khai nghỉ cả ngày ${date}.`);
-            await queryClient.invalidateQueries({ queryKey: ["worklogs"] });
-          }}
-        >
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={leaveHalf} onChange={(event) => setLeaveHalf(event.target.checked)} />
-            Nghỉ nửa ngày
-          </label>
-          <Button type="submit" variant="outline" size="sm">Khai nghỉ phép</Button>
-        </form>
-        {suggestions.isLoading ? <Skeleton className="h-40 w-full" /> : null}
-        {!suggestions.isLoading && visible.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
-              <Clock className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="font-medium text-foreground">Chưa có task gợi ý</p>
-              <p>Thêm một dòng thủ công bên dưới.</p>
-            </div>
+
+        {query.isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-40 w-full" />
           </div>
         ) : null}
-        <div className="space-y-3">
-          {visible.map((line, index) => (
-            <div key={line.idempotencyKey} className="grid gap-2 rounded-lg border border-border bg-card p-3 md:grid-cols-[140px_1fr]">
-              <Input value={line.jiraKey} onChange={(event) => update(index, { jiraKey: event.target.value.toUpperCase() })} className="font-mono" aria-label="Issue" />
-              <div className="space-y-2">
-                <div className="flex flex-wrap gap-1">
-                  {QUICK.map((option) => (
-                    <Button key={option.value} type="button" size="sm" variant="outline" onClick={() => update(index, { timeSpent: option.value })}>
-                      {option.label}
-                    </Button>
-                  ))}
-                  <Input value={line.timeSpent} onChange={(event) => update(index, { timeSpent: event.target.value })} placeholder="1h 30m" className="w-28 font-mono" aria-label="Giờ" />
-                </div>
-                <Textarea value={line.comment} onChange={(event) => update(index, { comment: event.target.value })} placeholder="Mô tả việc đã làm (bắt buộc)" rows={2} />
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <input type="checkbox" checked={line.overtime} onChange={(event) => update(index, { overtime: event.target.checked })} />
-                  OT
-                  {line.overtime ? (
-                    <Input value={line.overtimeReason} onChange={(event) => update(index, { overtimeReason: event.target.value })} placeholder="Lý do OT" className="h-8" />
-                  ) : null}
+        {query.isError ? (
+          <FeedbackBanner tone="destructive">Không tải được gợi ý: {getErrorMessage(query.error)}</FeedbackBanner>
+        ) : null}
+
+        {data ? (
+          <>
+            <DayProgress loggedSeconds={data.loggedSeconds} plannedSeconds={plannedSeconds} targetSeconds={target} onLeave={data.onLeave} />
+
+            {lines.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-lg border border-border py-10 text-center">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+                  <Clock className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+                </span>
+                <p className="font-medium">Chưa thấy hoạt động nào trong ngày</p>
+                <p className="text-sm text-muted-foreground">Thêm một dòng thủ công bên dưới.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {lines.map((line) => (
+                  <LineCard
+                    key={line.id}
+                    line={line}
+                    onChange={(patch) => update(line.id, patch)}
+                    onRemove={() => setLines(lines.filter((item) => item.id !== line.id))}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Button type="button" variant="outline" className="cursor-pointer" onClick={() => setLines([...lines, blankLine()])}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Thêm dòng
+              </Button>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <Checkbox checked={leaveHalf} onCheckedChange={(value) => setLeaveHalf(value === true)} />
+                  Nửa ngày
                 </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="cursor-pointer"
+                  disabled={declareLeave.isPending}
+                  onClick={() => declareLeave.mutate()}
+                >
+                  Khai nghỉ phép {dayLabel(workDate)}
+                </Button>
               </div>
             </div>
-          ))}
-        </div>
-        <Button type="button" variant="outline" onClick={() => setLines([...visible, { jiraKey: "", timeSpent: "", comment: "", idempotencyKey: safeRandomUUID(), overtime: false, overtimeReason: "", adjustEstimate: "auto" }])}>
-          Thêm dòng
-        </Button>
-        {message ? <FeedbackBanner tone="info">{message}</FeedbackBanner> : null}
-        {submit.isError ? <FeedbackBanner tone="destructive">Không gửi được. Kiểm tra lại từng dòng.</FeedbackBanner> : null}
-        <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
-          <span>
-            Đã log hôm nay {formatClock(today.data?.loggedSeconds ?? 0)} / {formatClock(today.data?.targetSeconds ?? 8 * 3600)}
-          </span>
-          <Button type="button" disabled={submit.isPending || visible.every((line) => !line.timeSpent.trim())} onClick={() => submit.mutate()}>
-            {submit.isPending ? "Đang ghi..." : "Ghi worklog"}
-          </Button>
-        </div>
+
+            {message ? <FeedbackBanner tone={message.tone}>{message.text}</FeedbackBanner> : null}
+          </>
+        ) : null}
       </div>
+
+      {data ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 text-sm">
+            <span>
+              Đã chọn <strong>{selected.length}</strong> dòng ·{" "}
+              <strong className="tabular-nums">{formatClock(plannedSeconds)}</strong> · Tổng ngày{" "}
+              <strong className={cn("tabular-nums", total > target ? "text-warning" : total >= (data.minSeconds ?? 0) ? "text-success" : "")}>
+                {formatClock(total)}/{formatClock(target)}
+              </strong>
+            </span>
+            <Button
+              type="button"
+              className="cursor-pointer"
+              disabled={submit.isPending || selected.length === 0}
+              onClick={() => submit.mutate()}
+            >
+              {submit.isPending ? "Đang ghi…" : `Ghi ${selected.length} worklog`}
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </PageContainer>
+  );
+}
+
+function DayProgress({
+  loggedSeconds,
+  plannedSeconds,
+  targetSeconds,
+  onLeave,
+}: {
+  loggedSeconds: number;
+  plannedSeconds: number;
+  targetSeconds: number;
+  onLeave: boolean;
+}) {
+  if (onLeave) {
+    return <FeedbackBanner tone="info">Bạn đã khai nghỉ cả ngày này, không cần log.</FeedbackBanner>;
+  }
+  const scale = Math.max(targetSeconds, loggedSeconds + plannedSeconds, 1);
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <span>
+          Đã log <strong className="tabular-nums">{formatClock(loggedSeconds)}</strong> · Sắp ghi{" "}
+          <strong className="tabular-nums">{formatClock(plannedSeconds)}</strong>
+        </span>
+        <span className="text-muted-foreground">Mục tiêu {formatClock(targetSeconds)}</span>
+      </div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tiến độ giờ trong ngày">
+        <div className="bg-success" style={{ width: `${(loggedSeconds / scale) * 100}%` }} />
+        <div className="bg-primary/50" style={{ width: `${(plannedSeconds / scale) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function LineCard({
+  line,
+  onChange,
+  onRemove,
+}: {
+  line: Line;
+  onChange: (patch: Partial<Line>) => void;
+  onRemove: () => void;
+}) {
+  const [showCommits, setShowCommits] = useState(false);
+  const item = line.suggestion;
+  const planned = parseJiraDuration(line.timeSpent) ?? 0;
+  const remaining = item?.estimate.remainingSeconds ?? null;
+  const over = line.included && remaining != null && planned > remaining;
+
+  return (
+    <div
+      className={cn(
+        "space-y-3 rounded-lg border bg-card p-4 transition-colors duration-150",
+        line.included ? "border-border" : "border-dashed border-border opacity-70",
+        line.error && "border-destructive/50"
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <Checkbox
+          className="mt-1"
+          checked={line.included}
+          onCheckedChange={(value) => onChange({ included: value === true })}
+          aria-label={`Ghi worklog cho ${line.jiraKey || "dòng này"}`}
+        />
+        <div className="min-w-0 flex-1 space-y-1">
+          {item ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href={`/issue/${item.jiraKey}`} className="font-mono text-sm font-semibold hover:underline">
+                {item.jiraKey}
+              </Link>
+              {item.status ? <Badge variant="neutral">{item.status}</Badge> : null}
+              <span className="min-w-0 truncate text-sm">{item.summary}</span>
+            </div>
+          ) : (
+            <Input
+              value={line.jiraKey}
+              onChange={(event) => onChange({ jiraKey: event.target.value.toUpperCase() })}
+              placeholder="Mã issue, ví dụ POS-123"
+              className="h-8 w-48 font-mono"
+              aria-label="Mã issue"
+            />
+          )}
+          {item && item.sourceLabels.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {item.sourceLabels.map((label) => (
+                <Badge key={label} variant="outline" className="text-2xs font-normal">
+                  {label}
+                </Badge>
+              ))}
+              {item.loggedOnDaySeconds > 0 ? (
+                <Badge variant="success" className="text-2xs font-normal">
+                  Ngày này đã log {formatClock(item.loggedOnDaySeconds)}
+                </Badge>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 shrink-0 cursor-pointer"
+          aria-label="Bỏ dòng này"
+          onClick={onRemove}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+
+      {item ? <EstimateSummary estimate={item.estimate} plannedSeconds={line.included ? planned : 0} /> : null}
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {QUICK.map((option) => (
+          <Button
+            key={option.value}
+            type="button"
+            size="sm"
+            variant={line.timeSpent === option.value ? "default" : "outline"}
+            className="h-8 cursor-pointer"
+            onClick={() => onChange({ timeSpent: option.value, included: true })}
+          >
+            {option.label}
+          </Button>
+        ))}
+        <Input
+          value={line.timeSpent}
+          onChange={(event) => onChange({ timeSpent: event.target.value })}
+          placeholder="1h 30m"
+          className="h-8 w-28 font-mono"
+          aria-label="Thời lượng"
+        />
+        {item && item.suggestedSeconds > 0 && line.timeSpent !== item.suggestedTimeSpent ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-8 cursor-pointer text-xs"
+            onClick={() => onChange({ timeSpent: item.suggestedTimeSpent, included: true })}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            Gợi ý {item.suggestedTimeSpent}
+          </Button>
+        ) : null}
+      </div>
+
+      <Textarea
+        value={line.comment}
+        onChange={(event) => onChange({ comment: event.target.value })}
+        placeholder="Mô tả việc đã làm (ít nhất 15 ký tự, 3 từ)"
+        rows={2}
+      />
+
+      {item && item.commits.length > 0 ? (
+        <div>
+          <button
+            type="button"
+            className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => setShowCommits((value) => !value)}
+            aria-expanded={showCommits}
+          >
+            <GitCommitHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            {item.commits.length} commit trong ngày
+            <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-150", showCommits && "rotate-180")} aria-hidden="true" />
+          </button>
+          {showCommits ? (
+            <ul className="mt-1.5 space-y-1 border-l border-border pl-3 text-xs">
+              {item.commits.map((commit, index) => (
+                <li key={`${commit.at}-${index}`} className="flex gap-2">
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {new Date(commit.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" })}
+                  </span>
+                  <span>{commit.message}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {over ? (
+        <div className="space-y-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs">
+          <p className="text-warning">
+            Số giờ định log ({formatClock(planned)}) vượt phần còn lại ({formatClock(remaining ?? 0)}). Nếu không sửa, Remaining sẽ về 0.
+            Nếu task còn việc, nhập Remaining mới.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              value={line.newRemaining}
+              onChange={(event) => onChange({ newRemaining: event.target.value })}
+              placeholder="Remaining mới, ví dụ 4h"
+              className="h-8 w-44 font-mono"
+              aria-label="Remaining mới"
+            />
+            <Input
+              value={line.estimateReason}
+              onChange={(event) => onChange({ estimateReason: event.target.value })}
+              placeholder="Lý do (bắt buộc nếu tăng Remaining)"
+              className="h-8 min-w-56 flex-1"
+              aria-label="Lý do điều chỉnh"
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <Checkbox checked={line.overtime} onCheckedChange={(value) => onChange({ overtime: value === true })} />
+        OT
+        {line.overtime ? (
+          <Input
+            value={line.overtimeReason}
+            onChange={(event) => onChange({ overtimeReason: event.target.value })}
+            placeholder="Lý do OT"
+            className="h-8 min-w-56 flex-1"
+          />
+        ) : null}
+      </label>
+
+      {line.error ? <p className="text-xs text-destructive">{line.error}</p> : null}
+    </div>
   );
 }

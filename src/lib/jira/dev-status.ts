@@ -31,6 +31,7 @@ export type JiraDevStatusRepositoryCommit = {
   url?: string;
   authorTimestamp?: string;
   merge?: boolean;
+  author?: { name?: string; emailAddress?: string };
 };
 
 export type JiraDevStatusRepository = {
