@@ -5,6 +5,11 @@ import { safeRandomUUID } from "@/lib/utils";
 import { getDefaultLogStartedAt, validateWorklog } from "@/lib/worklogs/schema";
 import { getErrorMessage } from "@/lib/api-client";
 import { useIssueWorklog } from "@/hooks/use-issue-detail";
+import {
+  DEFAULT_ESTIMATE_ADJUSTMENT,
+  estimateAdjustmentPayload,
+  type EstimateAdjustment,
+} from "@/lib/worklogs/estimate-adjust";
 
 interface UseQuickPanelWorklogOptions {
   jiraKey: string;
@@ -21,6 +26,7 @@ export function useQuickPanelWorklog({
   const [logTimeSpent, setLogTimeSpent] = useState("");
   const [logStartedAt, setLogStartedAt] = useState(() => getDefaultLogStartedAt());
   const [logComment, setLogComment] = useState("");
+  const [estimateAdjust, setEstimateAdjust] = useState<EstimateAdjustment>(DEFAULT_ESTIMATE_ADJUSTMENT);
   const [submittingWorklog, setSubmittingWorklog] = useState(false);
   const [worklogError, setWorklogError] = useState<string | null>(null);
   const [worklogIdempotencyKey, setWorklogIdempotencyKey] = useState(() => safeRandomUUID());
@@ -46,12 +52,13 @@ export function useQuickPanelWorklog({
         timeSpent: logTimeSpent.trim(),
         startedAt: validation.startedDate.toISOString(),
         comment: logComment.trim() || undefined,
-        adjustEstimate: "leave",
+        ...estimateAdjustmentPayload(estimateAdjust),
         idempotencyKey: worklogIdempotencyKey,
       });
       setLogWorkOpen(false);
       setLogTimeSpent("");
       setLogComment("");
+      setEstimateAdjust(DEFAULT_ESTIMATE_ADJUSTMENT);
       setWorklogIdempotencyKey(safeRandomUUID());
       onSuccess(`Đã ghi ${logTimeSpent.trim()} lên Jira.`);
       await invalidate();
@@ -71,6 +78,8 @@ export function useQuickPanelWorklog({
     setLogStartedAt,
     logComment,
     setLogComment,
+    estimateAdjust,
+    setEstimateAdjust,
     submittingWorklog,
     worklogError,
     openLogWorkDialog,

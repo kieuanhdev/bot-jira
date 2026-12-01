@@ -13,6 +13,13 @@ import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 import { EstimateSummary } from "@/components/worklogs/estimate-summary";
+import { EstimateAdjustField } from "@/components/worklogs/estimate-adjust-field";
+import {
+  DEFAULT_ESTIMATE_ADJUSTMENT,
+  estimateAdjustmentError,
+  estimateAdjustmentPayload,
+  type EstimateAdjustment,
+} from "@/lib/worklogs/estimate-adjust";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,8 +35,7 @@ type Line = {
   comment: string;
   overtime: boolean;
   overtimeReason: string;
-  newRemaining: string;
-  estimateReason: string;
+  adjust: EstimateAdjustment;
   error: string | null;
   suggestion: SuggestionItem | null;
 };
@@ -65,8 +71,7 @@ function linesFrom(data: SuggestionsPayload): Line[] {
     comment: item.suggestedComment,
     overtime: false,
     overtimeReason: "",
-    newRemaining: "",
-    estimateReason: "",
+    adjust: DEFAULT_ESTIMATE_ADJUSTMENT,
     error: null,
     suggestion: item,
   }));
@@ -81,8 +86,7 @@ function blankLine(): Line {
     comment: "",
     overtime: false,
     overtimeReason: "",
-    newRemaining: "",
-    estimateReason: "",
+    adjust: DEFAULT_ESTIMATE_ADJUSTMENT,
     error: null,
     suggestion: null,
   };
@@ -113,6 +117,7 @@ export function TodayWorklogClient() {
     .filter((line) => line.included)
     .reduce((sum, line) => sum + (parseJiraDuration(line.timeSpent) ?? 0), 0);
   const selected = lines.filter((line) => line.included && line.timeSpent.trim() && line.jiraKey.trim());
+  const adjustmentInvalid = selected.some((line) => estimateAdjustmentError(line.adjust) != null);
 
   const submit = useMutation({
     mutationFn: () =>
@@ -127,13 +132,7 @@ export function TodayWorklogClient() {
             idempotencyKey: line.id,
             overtime: line.overtime,
             overtimeReason: line.overtimeReason,
-            ...(line.newRemaining.trim()
-              ? {
-                  adjustEstimate: "new" as const,
-                  newEstimate: line.newRemaining.trim(),
-                  estimateReason: line.estimateReason.trim(),
-                }
-              : { adjustEstimate: "auto" as const }),
+            ...estimateAdjustmentPayload(line.adjust),
           })),
         },
       }),
@@ -332,7 +331,7 @@ export function TodayWorklogClient() {
             <Button
               type="button"
               className="cursor-pointer"
-              disabled={submit.isPending || selected.length === 0}
+              disabled={submit.isPending || selected.length === 0 || adjustmentInvalid}
               onClick={() => submit.mutate()}
             >
               {submit.isPending ? "Đang ghi…" : `Ghi ${selected.length} worklog`}
@@ -525,26 +524,17 @@ function LineCard({
         <div className="space-y-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs">
           <p className="text-warning">
             Số giờ định log ({formatClock(planned)}) vượt phần còn lại ({formatClock(remaining ?? 0)}). Nếu không sửa, Remaining sẽ về 0.
-            Nếu task còn việc, nhập Remaining mới.
+            Nếu task còn việc, chọn «Đặt giá trị mới» bên dưới.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              value={line.newRemaining}
-              onChange={(event) => onChange({ newRemaining: event.target.value })}
-              placeholder="Remaining mới, ví dụ 4h"
-              className="h-8 w-44 font-mono"
-              aria-label="Remaining mới"
-            />
-            <Input
-              value={line.estimateReason}
-              onChange={(event) => onChange({ estimateReason: event.target.value })}
-              placeholder="Lý do (bắt buộc nếu tăng Remaining)"
-              className="h-8 min-w-56 flex-1"
-              aria-label="Lý do điều chỉnh"
-            />
-          </div>
         </div>
       ) : null}
+
+      <EstimateAdjustField
+        value={line.adjust}
+        onChange={(adjust) => onChange({ adjust })}
+        remainingSeconds={remaining}
+        plannedSeconds={line.included ? planned : 0}
+      />
 
       <label className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Checkbox checked={line.overtime} onCheckedChange={(value) => onChange({ overtime: value === true })} />
