@@ -5,6 +5,7 @@ import type { WorkerLog } from "../guard";
 import { enqueueJiraRecoveries } from "../jira-recovery";
 import { logger, logSwallowed } from "@/lib/logger";
 import { toDateKey } from "@/lib/date";
+import { buildAlertMessage, buildRecoveryMessage } from "@/lib/health/alert-messages";
 
 const ALERT_KEY = "worker";
 export type HealthAlertOptions = {
@@ -123,89 +124,44 @@ export async function runHealthAlert(options: HealthAlertOptions = {}): Promise<
   });
   const prevKeys = String((prev?.stats as { activeKeys?: string } | null)?.activeKeys ?? "");
   const prevKeyList = prevKeys ? prevKeys.split(",") : [];
-  const prevHadKeys = prevKeys.length > 0;
 
   let alerted = 0;
   let recovered = 0;
 
-  // Dedupe alerts: announce keys that are new this cycle
-  if (conditions.length > 0) {
-    const newKeys = conditions.filter((c) => !prevKeyList.includes(c.key));
-    for (const c of newKeys) {
-      const { notifyAll } = await import("@/lib/notify");
-      await notifyAll({
-        type: "system",
-        title: c.title,
-        body: c.body,
-        severity: "warning",
-        eventKey: `health:${c.key}:${toDateKey(now)}:alert`,
-      }).catch((err) => {
-        logSwallowed("health_alert_notify_alert", err, { key: c.key });
-        return null;
-      });
-      alerted++;
-    }
-  }
-
-  // Recovery notifications: announce keys that cleared this cycle
-  const resolvedKeys = prevKeyList.filter((k) => k && !activeKeyList.includes(k));
-  for (const key of resolvedKeys) {
-    const { notifyAll } = await import("@/lib/notify");
-    if (key.startsWith("jira-stale:")) {
-      const projectKey = key.slice("jira-stale:".length);
-      await notifyAll({
-        type: "system",
-        title: `Đồng bộ Jira đã phục hồi: ${projectKey}`,
-        body: `Dự án ${projectKey} đã đồng bộ thành công trở lại.`,
-        severity: "success",
-        eventKey: `health:${key}:${toDateKey(now)}:recovered`,
-      }).catch((err) => {
-        logSwallowed("health_alert_notify_recovery", err, { key });
-        return null;
-      });
-      recovered++;
-    } else if (key.startsWith("jira-failed:")) {
-      const projectKey = key.slice("jira-failed:".length);
-      await notifyAll({
-        type: "system",
-        title: `Đồng bộ Jira đã phục hồi: ${projectKey}`,
-        body: `Dự án ${projectKey} đã đồng bộ thành công và không còn lỗi.`,
-        severity: "success",
-        eventKey: `health:${key}:${toDateKey(now)}:recovered`,
-      }).catch((err) => {
-        logSwallowed("health_alert_notify_recovery", err, { key });
-        return null;
-      });
-      recovered++;
-    } else if (key === "worker-down") {
-      await notifyAll({
-        type: "system",
-        title: "Worker đã hoạt động trở lại",
-        body: "Tiến trình worker nền đã ghi nhận liveness heartbeat.",
-        severity: "success",
-        eventKey: `health:worker-down:${toDateKey(now)}:recovered`,
-      }).catch((err) => {
-        logSwallowed("health_alert_notify_recovery", err, { key });
-        return null;
-      });
-      recovered++;
-    }
-  }
-
-  // If everything cleared and there were unresolved keys before, send overall recovery
-  if (conditions.length === 0 && prevHadKeys && recovered === 0) {
+  // One message for everything newly raised this cycle.
+  const newConditions = conditions.filter((c) => !prevKeyList.includes(c.key));
+  const alertMessage = buildAlertMessage(newConditions, toDateKey(now));
+  if (alertMessage) {
     const { notifyAll } = await import("@/lib/notify");
     await notifyAll({
       type: "system",
-      title: "Hệ thống hoạt động bình thường (đã phục hồi)",
-      body: "Worker nền và đồng bộ Jira đã phục hồi.",
-      severity: "success",
-      eventKey: `health:system:${toDateKey(now)}:recovered`,
+      title: alertMessage.title,
+      body: alertMessage.body,
+      severity: "warning",
+      eventKey: alertMessage.eventKey,
     }).catch((err) => {
-      logSwallowed("health_alert_notify_system_recovery", err);
+      logSwallowed("health_alert_notify_alert", err, { keys: newConditions.map((c) => c.key) });
       return null;
     });
-    recovered++;
+    alerted += newConditions.length;
+  }
+
+  // One message for everything that cleared this cycle.
+  const resolvedKeys = prevKeyList.filter((k) => k && !activeKeyList.includes(k));
+  const recoveryMessage = buildRecoveryMessage(resolvedKeys, toDateKey(now));
+  if (recoveryMessage) {
+    const { notifyAll } = await import("@/lib/notify");
+    await notifyAll({
+      type: "system",
+      title: recoveryMessage.title,
+      body: recoveryMessage.body,
+      severity: "success",
+      eventKey: recoveryMessage.eventKey,
+    }).catch((err) => {
+      logSwallowed("health_alert_notify_recovery", err, { keys: resolvedKeys });
+      return null;
+    });
+    recovered += resolvedKeys.length;
   }
 
   // Persist the new active-key set for next cycle's dedupe comparison.

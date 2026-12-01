@@ -64,18 +64,16 @@ describe("runHealthAlert watchdog & self-healing", () => {
     expect(result.stats?.recoveryQueued).toBe(2);
     expect(result.stats?.alerted).toBe(2);
 
+    // Both new conditions are folded into a single notification.
+    expect(mocks.notifyAll).toHaveBeenCalledTimes(1);
     expect(mocks.notifyAll).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: expect.stringContaining("CICM"),
+        title: "Cảnh báo hệ thống (2)",
+        body: expect.stringContaining("CICM"),
         severity: "warning",
       })
     );
-    expect(mocks.notifyAll).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: expect.stringContaining("MR"),
-        severity: "warning",
-      })
-    );
+    expect(mocks.notifyAll.mock.calls[0][0].body).toContain("MR");
   });
 
   it("sends recovery notification when a stale project recovers in next cycle", async () => {
@@ -104,12 +102,29 @@ describe("runHealthAlert watchdog & self-healing", () => {
     // CICM was in prevKeys but resolved now, so recovered = 1
     expect(result.stats?.recovered).toBe(1);
 
+    expect(mocks.notifyAll).toHaveBeenCalledTimes(1);
     expect(mocks.notifyAll).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Đồng bộ Jira đã phục hồi: CICM",
         severity: "success",
       })
     );
+  });
+
+  it("sends nothing when nothing is new and nothing cleared", async () => {
+    mocks.getWorkerHealth.mockResolvedValueOnce({
+      status: "degraded",
+      workerAgeMs: 5000,
+      jiraSyncAgeMs: 30_000,
+      hasErrors: true,
+      staleProjects: [],
+      failingProjects: ["MR"],
+      jobs: [],
+      checkedAt: new Date().toISOString(),
+    });
+    mocks.cursorFindUnique.mockResolvedValueOnce({ stats: { activeKeys: "jira-failed:MR" } });
+    await runHealthAlert({ enqueueJiraRecovery: vi.fn().mockResolvedValue("job") });
+    expect(mocks.notifyAll).not.toHaveBeenCalled();
   });
 
   it("does not enqueue recoveries when worker is down", async () => {
@@ -131,12 +146,10 @@ describe("runHealthAlert watchdog & self-healing", () => {
     expect(result.ok).toBe(true);
     expect(enqueueRecovery).not.toHaveBeenCalled();
     expect(result.stats?.recoveryRequested).toBe(0);
-    expect(mocks.notifyAll).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "Worker down",
-        severity: "warning",
-      })
-    );
+    expect(mocks.notifyAll).toHaveBeenCalledTimes(1);
+    const sent = mocks.notifyAll.mock.calls[0][0];
+    expect(sent.severity).toBe("warning");
+    expect(`${sent.title}\n${sent.body}`).toContain("Worker down");
   });
 
   it("generates eventKey with Vietnam calendar date (2026-10-10 when now is 2026-10-09T18:00:00Z)", async () => {
