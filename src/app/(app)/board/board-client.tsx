@@ -83,7 +83,7 @@ export function BoardClient({ initialBootstrap }: { initialBootstrap?: BoardBoot
   } = userContext;
 
   const [view, setView] = useState<ViewMode>(() => loadStoredViewMode() ?? "board");
-  const [sortMode, setSortMode] = useState<SortMode>(() => loadStoredSortMode() ?? "updated");
+  const [sortMode, setSortMode] = useState<SortMode>(() => loadStoredSortMode() ?? "status");
 
   const replaceBoardUrl = useCallback(
     (url: string) => replaceUrlState(url),

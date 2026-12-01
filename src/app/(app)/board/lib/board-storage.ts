@@ -176,7 +176,7 @@ export function loadStoredSortMode(): SortMode | null {
   if (!storage) return null;
   try {
     const raw = storage.getItem(BOARD_STORAGE_KEYS.SORT_MODE);
-    if (raw === "priority" || raw === "updated" || raw === "age") {
+    if (raw === "priority" || raw === "updated" || raw === "status" || raw === "age") {
       return raw;
     }
     return null;

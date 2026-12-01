@@ -19,11 +19,17 @@ export function sortIssues(items: IssueItem[], mode: SortMode): IssueItem[] {
     issue,
     ts: issue.updatedAt ? new Date(issue.updatedAt).getTime() : 0,
     rank: PRIORITY_RANK[issue.priority] ?? 9,
+    // Thời điểm đổi trạng thái gần nhất; fallback updatedAt nếu chưa có.
+    statusTs: issue.statusChangedAt
+      ? new Date(issue.statusChangedAt).getTime()
+      : issue.updatedAt ? new Date(issue.updatedAt).getTime() : 0,
   }));
   const now = Date.now();
   const age = (ts: number) => (ts ? Math.floor((now - ts) / 86_400_000) : 0);
   if (mode === "priority") {
     decorated.sort((a, b) => a.rank - b.rank || age(b.ts) - age(a.ts));
+  } else if (mode === "status") {
+    decorated.sort((a, b) => b.statusTs - a.statusTs || b.ts - a.ts);
   } else if (mode === "updated") {
     decorated.sort((a, b) => b.ts - a.ts || a.rank - b.rank);
   } else {

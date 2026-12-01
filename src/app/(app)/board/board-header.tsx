@@ -226,6 +226,7 @@ export function BoardHeader({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="priority">Độ ưu tiên</SelectItem>
+            <SelectItem value="status">Mới đổi trạng thái</SelectItem>
             <SelectItem value="updated">Mới cập nhật</SelectItem>
             <SelectItem value="age">Cũ nhất trước</SelectItem>
           </SelectContent>
