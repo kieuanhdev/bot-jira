@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, CircleAlert, CircleSlash, Palmtree, Users } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, CircleAlert, CircleSlash, Palmtree, Undo2, UserPlus, Users, X } from "lucide-react";
 import { api, getErrorMessage } from "@/lib/api-client";
 import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
@@ -20,6 +20,7 @@ type Row = {
   userId: string;
   name: string;
   role: "leader" | "member";
+  source: "leader" | "manual" | "auto";
   cells: Cell[];
   totalLabel: string;
 };
@@ -29,6 +30,8 @@ type TeamResponse = {
   dates: string[];
   rows: Row[];
   summary: { workDate: string; ok: number; under: number; missing: number; leave: number } | null;
+  excluded: Array<{ userId: string; name: string }>;
+  candidates: Array<{ userId: string; name: string }>;
 };
 
 const WEEKDAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -72,6 +75,8 @@ export function TeamWorklogClient({
   const [projectKey, setProjectKey] = useState(initialProject);
   const [sprintName, setSprintName] = useState("");
   const [open, setOpen] = useState<{ name: string; cell: Cell } | null>(null);
+  const [candidateId, setCandidateId] = useState("");
+  const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: ["worklogs", "team", projectKey, initialDate],
@@ -89,6 +94,16 @@ export function TeamWorklogClient({
   const createSprint = useMutation({
     mutationFn: () =>
       api("/api/worklogs/sprint-issues", { method: "POST", body: { projectKey: activeProject, sprintName } }),
+  });
+
+  const changeMember = useMutation({
+    mutationFn: (input: { userId: string; action: "add" | "remove" | "restore" }) =>
+      api("/api/worklogs/team/members", { method: "POST", body: { projectKey: activeProject, ...input } }),
+    onSuccess: () => {
+      setCandidateId("");
+      setOpen(null);
+      return queryClient.invalidateQueries({ queryKey: ["worklogs", "team"] });
+    },
   });
 
   return (
@@ -125,6 +140,56 @@ export function TeamWorklogClient({
           ) : null}
         </div>
 
+        {data && activeProject ? (
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={candidateId || undefined} onValueChange={setCandidateId}>
+                <SelectTrigger className="w-64 cursor-pointer" aria-label="Chọn người để thêm vào nhóm">
+                  <SelectValue placeholder="Thêm thành viên…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {data.candidates.map((user) => (
+                    <SelectItem key={user.userId} value={user.userId}>
+                      {user.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="outline"
+                className="cursor-pointer"
+                disabled={!candidateId || changeMember.isPending}
+                onClick={() => changeMember.mutate({ userId: candidateId, action: "add" })}
+              >
+                <UserPlus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Thêm
+              </Button>
+            </div>
+            {data.excluded.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>Đã ẩn:</span>
+                {data.excluded.map((user) => (
+                  <button
+                    key={user.userId}
+                    type="button"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-muted px-2 py-0.5 transition-colors duration-150 hover:bg-muted/70"
+                    title="Khôi phục vào nhóm"
+                    disabled={changeMember.isPending}
+                    onClick={() => changeMember.mutate({ userId: user.userId, action: "restore" })}
+                  >
+                    {user.name}
+                    <Undo2 className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {changeMember.isError ? (
+              <p className="text-xs text-destructive">{getErrorMessage(changeMember.error)}</p>
+            ) : null}
+          </div>
+        ) : null}
+
         {query.isLoading ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -151,7 +216,7 @@ export function TeamWorklogClient({
             </span>
             <p className="font-medium">Chưa thấy thành viên nào</p>
             <p className="text-sm text-muted-foreground">
-              Thành viên là người chọn dự án này trên board hoặc đang được giao issue chưa Done.
+              Nhóm gồm Lead, người đã log work hoặc đang được giao issue trong 30 ngày qua, và người bạn thêm thủ công.
             </p>
           </div>
         ) : null}
@@ -182,6 +247,19 @@ export function TeamWorklogClient({
                         <div className="flex items-center gap-2">
                           <span className="font-medium">{row.name}</span>
                           {row.role === "leader" ? <Badge variant="primary-soft">Lead</Badge> : null}
+                          {row.source === "manual" ? <Badge variant="secondary">Thêm tay</Badge> : null}
+                          {row.role !== "leader" ? (
+                            <button
+                              type="button"
+                              className="ml-auto cursor-pointer rounded p-1 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+                              aria-label={`Bỏ ${row.name} khỏi nhóm`}
+                              title="Bỏ khỏi nhóm"
+                              disabled={changeMember.isPending}
+                              onClick={() => changeMember.mutate({ userId: row.userId, action: "remove" })}
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                       {row.cells.map((cell) => (
