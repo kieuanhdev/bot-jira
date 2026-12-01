@@ -32,6 +32,7 @@ const JOB_LABELS: Record<string, string> = {
   "worklog-reminder-eod": "Nhắc log cuối ngày",
   "worklog-review-morning": "Rà worklog buổi sáng",
   "worklog-escalate": "Escalate thiếu log",
+  "morning-digest": "Tóm tắt thông báo sáng",
   "standardization-scan": "Quét chuẩn hoá task",
   "prune-retention": "Dọn dữ liệu cũ",
 };

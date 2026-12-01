@@ -26,6 +26,7 @@ export const JOB_NAMES = [
   "worklog-reminder-eod",
   "worklog-review-morning",
   "worklog-escalate",
+  "morning-digest",
   "standardization-scan",
   "prune-retention",
 ] as const;
@@ -64,6 +65,7 @@ export const QUEUE_EXPIRE_SECONDS: Record<JobName, number | "jira-sync"> = {
   "worklog-reminder-eod": 300,
   "worklog-review-morning": 300,
   "worklog-escalate": 180,
+  "morning-digest": 300,
   "standardization-scan": 600,
   "prune-retention": 1800,
 };

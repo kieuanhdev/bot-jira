@@ -28,6 +28,7 @@ import {
   runWorklogReminderEod,
   runWorklogReviewMorning,
 } from "./workers/worklog-reminders";
+import { flushMorningDigest } from "@/lib/notify/morning-digest-store";
 import { runStandardizationScan } from "./workers/standardization-scan";
 import { runPollPrComments } from "./workers/poll-pr-comments";
 import { runPollWatchedIssues } from "./workers/poll-watched-issues";
@@ -211,6 +212,12 @@ export async function registerWorkers(
   );
   await boss.work<{ force?: boolean }>("worklog-escalate", async (jobs) =>
     recordRun("worklog-escalate", () => runWorklogEscalate(new Date(), { force: forced(jobs) }))
+  );
+  await boss.work("morning-digest", async () =>
+    recordRun("morning-digest", async () => {
+      const stats = await flushMorningDigest();
+      return { ok: true, stats };
+    })
   );
   await boss.work("standardization-scan", async () =>
     recordRun("standardization-scan", () => runStandardizationScan())
