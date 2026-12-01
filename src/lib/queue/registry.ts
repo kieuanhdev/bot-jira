@@ -38,6 +38,7 @@ import {
 } from "./workers/refresh-board-membership";
 import { runSentryImport } from "./workers/sentry-import";
 import { runStaleDetect } from "./workers/stale-detect";
+import { runPruneRetention } from "./workers/prune-retention";
 
 type RecordRun = (name: string, run: () => Promise<WorkerLog>) => Promise<WorkerLog>;
 
@@ -192,6 +193,9 @@ export async function registerWorkers(
   );
   await boss.work("reconcile-deleted-issues", async () =>
     recordRun("reconcile-deleted-issues", runReconcileDeletedIssues)
+  );
+  await boss.work("prune-retention", async () =>
+    recordRun("prune-retention", () => runPruneRetention())
   );
   await boss.work("notify-unmerged-prs", async () =>
     recordRun("notify-unmerged-prs", () => runNotifyUnmergedPrs())

@@ -33,6 +33,7 @@ const JOB_LABELS: Record<string, string> = {
   "worklog-review-morning": "Rà worklog buổi sáng",
   "worklog-escalate": "Escalate thiếu log",
   "standardization-scan": "Quét chuẩn hoá task",
+  "prune-retention": "Dọn dữ liệu cũ",
 };
 
 /** Job scopes whose suffix after ":" is a Jira project key. */

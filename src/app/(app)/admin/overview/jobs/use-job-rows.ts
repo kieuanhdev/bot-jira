@@ -49,6 +49,7 @@ export const JOB_LABELS: Record<string, string> = {
   "worklog-review-morning": "Rà worklog buổi sáng",
   "worklog-escalate": "Escalate thiếu log",
   "standardization-scan": "Quét chuẩn hoá task",
+  "prune-retention": "Dọn dữ liệu cũ",
 };
 
 export const HEAVY_JOBS = new Set([
@@ -56,6 +57,7 @@ export const HEAVY_JOBS = new Set([
   "reconcile-deleted-issues",
   "capture-project-report-snapshots",
   "detect-people-fields",
+  "prune-retention",
 ]);
 
 export const NON_TRIGGERABLE_JOBS = new Set([
@@ -71,6 +73,9 @@ export function getJobConfirmDescription(jobName: string | null): string {
   }
   if (jobName === "reconcile-deleted-issues") {
     return "Job này kiểm tra toàn bộ danh sách issue đã xoá trên tất cả các dự án đã bật đồng bộ.";
+  }
+  if (jobName === "prune-retention") {
+    return "Job này xoá vĩnh viễn webhook đã xử lý và thông báo đã gửi quá 30 ngày, nhật ký hoạt động quá 90 ngày, snapshot stale quá 60 ngày. Không thể hoàn tác.";
   }
   if (jobName === "capture-project-report-snapshots") {
     return "Job này tính toán và chụp snapshot báo cáo cho toàn bộ dự án.";

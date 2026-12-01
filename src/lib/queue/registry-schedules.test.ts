@@ -34,8 +34,9 @@ describe("queue registry contract", () => {
       { name: "worklog-review-morning", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "worklog-escalate", updateOptions: { notify: true, expireInSeconds: 180 } },
       { name: "standardization-scan", updateOptions: { notify: true, expireInSeconds: 600 } },
+      { name: "prune-retention", updateOptions: { notify: true, expireInSeconds: 1800 } },
     ]);
-    expect(JOB_NAMES).toHaveLength(26);
+    expect(JOB_NAMES).toHaveLength(27);
   });
 });
 
@@ -81,6 +82,7 @@ describe("queue schedule contract", () => {
       { name: "worklog-review-morning", cron: "30 9 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
       { name: "worklog-escalate", cron: "35 9 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 180, retryLimit: 1, retryDelay: 60 } },
       { name: "standardization-scan", cron: "45 8 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 600, retryLimit: 1, retryDelay: 60 } },
+      { name: "prune-retention", cron: "10 3 * * *", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 1, retryDelay: 300 } },
     ]);
   });
 
@@ -99,7 +101,7 @@ describe("queue schedule contract", () => {
     await registerSchedules(boss, 5 * 60_000);
 
     expect(boss.unschedule).toHaveBeenCalledWith("poll-jira");
-    expect(boss.schedule).toHaveBeenCalledTimes(20);
+    expect(boss.schedule).toHaveBeenCalledTimes(21);
     expect(boss.schedule).toHaveBeenNthCalledWith(
       1,
       "poll-jira-dispatch",
