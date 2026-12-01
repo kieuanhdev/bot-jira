@@ -8,27 +8,38 @@ const mocks = vi.hoisted(() => ({
   notifyUser: vi.fn(),
   ensureToken: vi.fn(),
   warnExpiring: vi.fn(),
+  queueDigestItem: vi.fn(),
+  digestItemExists: vi.fn(),
+  flag: vi.fn(),
+  flagUpsert: vi.fn(),
+  team: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: { findMany: mocks.users },
-    leaveDay: { findUnique: mocks.leave },
+    leaveDay: { findUnique: mocks.leave, findMany: async () => [] },
     notification: { findFirst: mocks.notification },
     worklog: { findMany: mocks.worklogs },
+    worklogFlag: { findUnique: mocks.flag, upsert: mocks.flagUpsert },
     projectMember: { findMany: async () => [] },
   },
 }));
 vi.mock("@/lib/worklogs/context", () => ({
   loadWorkingCalendar: async () => ({ holidays: [], weekendDays: [0, 6] }),
 }));
+vi.mock("@/lib/worklogs/team", () => ({ loadProjectTeams: async () => mocks.team() }));
 vi.mock("@/lib/notify", () => ({ notifyUser: mocks.notifyUser }));
+vi.mock("@/lib/notify/morning-digest-store", () => ({
+  queueDigestItem: mocks.queueDigestItem,
+  digestItemExists: mocks.digestItemExists,
+}));
 vi.mock("@/lib/worklogs/token-alerts", () => ({
   ensureJiraTokenUsable: mocks.ensureToken,
   warnExpiringJiraTokens: mocks.warnExpiring,
 }));
 
-import { runWorklogReminderEod, runWorklogReviewMorning } from "./worklog-reminders";
+import { runWorklogEscalate, runWorklogReminderEod, runWorklogReviewMorning } from "./worklog-reminders";
 
 // Tuesday 1 Dec 2026, 10:00 in Vietnam: outside the 17:00-19:59 window.
 const morning = new Date("2026-12-01T10:00:00+07:00");
@@ -99,6 +110,25 @@ describe("morning review token checks", () => {
     mocks.notification.mockResolvedValue(null);
     mocks.worklogs.mockResolvedValue([]);
     mocks.warnExpiring.mockResolvedValue(1);
+    mocks.digestItemExists.mockResolvedValue(false);
+  });
+
+  it("queues a self digest item instead of notifying directly", async () => {
+    mocks.ensureToken.mockResolvedValue({ usable: true, alerted: false, valid: true });
+    await runWorklogReviewMorning(morning, { force: true });
+    expect(mocks.queueDigestItem).toHaveBeenCalledWith(
+      "u1",
+      expect.objectContaining({ section: "self", kind: "worklog_missing", eventKey: "worklog-morning:u1:2026-11-30" })
+    );
+    expect(mocks.notifyUser).not.toHaveBeenCalled();
+  });
+
+  it("does not queue again when the digest item already exists", async () => {
+    mocks.ensureToken.mockResolvedValue({ usable: true, alerted: false, valid: true });
+    mocks.digestItemExists.mockResolvedValue(true);
+    const result = await runWorklogReviewMorning(morning, { force: true });
+    expect(result).toMatchObject({ ok: true, stats: { reminded: 0 } });
+    expect(mocks.queueDigestItem).not.toHaveBeenCalled();
   });
 
   it("warns about expiring tokens for a working token and still reminds", async () => {
@@ -114,5 +144,38 @@ describe("morning review token checks", () => {
     expect(mocks.warnExpiring).not.toHaveBeenCalled();
     expect(result).toMatchObject({ ok: true, stats: { reminded: 0, tokenInvalid: 0 } });
     expect(mocks.notifyUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("escalation through the digest", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.users.mockResolvedValue([
+      { id: "u1", displayName: "An", jiraUsername: "an", preferences: null },
+    ]);
+    mocks.worklogs.mockResolvedValue([]);
+    mocks.flag.mockResolvedValue({ id: "flag" });
+    mocks.team.mockReturnValue([
+      { userId: "u1", projectKey: "P", role: "member", name: "An" },
+      { userId: "lead", projectKey: "P", role: "leader", name: "Lan" },
+    ]);
+  });
+
+  it("queues one lead digest item per leader when two days are short", async () => {
+    mocks.flag.mockResolvedValue(null);
+    mocks.flagUpsert.mockResolvedValue({});
+    const result = await runWorklogEscalate(morning, { force: true });
+    expect(result).toMatchObject({ ok: true, stats: { escalated: 1 } });
+    expect(mocks.queueDigestItem).toHaveBeenCalledWith(
+      "lead",
+      expect.objectContaining({ section: "lead", kind: "worklog_escalate", eventKey: "worklog-escalate:u1:lead:2026-11-30" })
+    );
+    expect(mocks.notifyUser).not.toHaveBeenCalled();
+  });
+
+  it("does not re-queue when a consecutive flag already exists", async () => {
+    const result = await runWorklogEscalate(morning, { force: true });
+    expect(result).toMatchObject({ ok: true, stats: { escalated: 0 } });
+    expect(mocks.queueDigestItem).not.toHaveBeenCalled();
   });
 });

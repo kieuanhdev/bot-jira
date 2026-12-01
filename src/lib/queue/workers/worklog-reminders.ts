@@ -7,6 +7,7 @@ import { formatClock, getDailyTotals } from "@/lib/worklogs/daily";
 import { dayTargets } from "@/lib/worklogs/policy";
 import { buildLeadDigest, shouldEscalateMissingLogs, shouldSendWorklogReminder } from "@/lib/worklogs/reminders";
 import { notifyUser } from "@/lib/notify";
+import { digestItemExists, queueDigestItem } from "@/lib/notify/morning-digest-store";
 import { loadProjectTeams, type TeamMember } from "@/lib/worklogs/team";
 import { ensureJiraTokenUsable, warnExpiringJiraTokens } from "@/lib/worklogs/token-alerts";
 import type { WorkerLog } from "../guard";
@@ -119,17 +120,18 @@ export async function runWorklogReviewMorning(now = new Date(), options: Reminde
     const leave = await prisma.leaveDay.findUnique({ where: { userId_date: { userId: user.id, date: previous } } });
     if (leave && !leave.half) continue;
     const eventKey = `worklog-morning:${user.id}:${previous}`;
-    const already = await prisma.notification.findFirst({ where: { userId: user.id, type: "worklog", eventKey } });
+    const already = await digestItemExists(user.id, eventKey);
     if (!shouldSendWorklogReminder({
       loggedSeconds: logged,
       halfDay: Boolean(leave?.half),
       isWorkingDay: true,
       remindersEnabled: remindersEnabled(user.preferences?.disabledTypes),
       hasJiraCredential: true,
-      alreadySent: Boolean(already),
+      alreadySent: already,
     })) continue;
-    await notifyUser(user.id, {
-      type: "worklog",
+    await queueDigestItem(user.id, {
+      section: "self",
+      kind: "worklog_missing",
       severity: "warning",
       title: `Ngày ${previous} bạn mới log ${formatClock(logged)}`,
       body: "Nhắc lần 2: bổ sung worklog cho ngày làm việc trước.",
@@ -191,8 +193,9 @@ export async function runWorklogReviewMorning(now = new Date(), options: Reminde
       pendingLate: late,
     });
     for (const leaderId of leaderIds) {
-      await notifyUser(leaderId, {
-        type: "worklog",
+      await queueDigestItem(leaderId, {
+        section: "lead",
+        kind: "worklog_digest",
         severity: "info",
         title: `Worklog ${projectKey} ngày ${previous}`,
         body,
@@ -224,8 +227,10 @@ export async function runWorklogEscalate(now = new Date(), options: ReminderRunO
       const min = minimumFor(user.id, date);
       return min !== null && (byDate.get(date) ?? 0) < min;
     }).length;
-    const eventKey = `worklog-escalate:${user.id}:${previous}`;
-    const already = await prisma.notification.findFirst({ where: { userId: user.id, type: "worklog", eventKey } });
+    const already = await prisma.worklogFlag.findUnique({
+      where: { userId_workDate_kind: { userId: user.id, workDate: previous, kind: "consecutive" } },
+      select: { id: true },
+    });
     if (!shouldEscalateMissingLogs({ consecutiveShortDays: short, isWorkingDay: true, alreadySent: Boolean(already) })) continue;
     await prisma.worklogFlag.upsert({
       where: { userId_workDate_kind: { userId: user.id, workDate: previous, kind: "consecutive" } },
@@ -234,8 +239,9 @@ export async function runWorklogEscalate(now = new Date(), options: ReminderRunO
     });
     const targets = [...(leadersOf.get(user.id) ?? [])];
     for (const leaderId of targets) {
-      await notifyUser(leaderId, {
-        type: "worklog",
+      await queueDigestItem(leaderId, {
+        section: "lead",
+        kind: "worklog_escalate",
         severity: "danger",
         title: `${user.displayName} thiếu log 2 ngày làm việc`,
         body: `Thiếu giờ ngày ${before} và ${previous}.`,
