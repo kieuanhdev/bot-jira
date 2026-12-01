@@ -57,8 +57,6 @@ export async function GET() {
     allNotificationsRequired: isAllNotificationsRequired(user?.role),
     pushEnabled: pref?.pushEnabled ?? false,
     pushDisabledTypes: pref?.pushDisabledTypes ?? [],
-    deliveryMode: pref?.deliveryMode ?? "instant",
-    digestHour: pref?.digestHour ?? 8,
     hasSubscription: Boolean(user?.pushSubscription),
     knownTypes: KNOWN_TYPES,
   });
@@ -94,7 +92,7 @@ export async function PATCH(req: Request) {
     disabledTypes = [...new Set(body.disabledTypes)];
   }
 
-  const { pushEnabled, broadcastEnabled, deliveryMode } = body;
+  const { pushEnabled, broadcastEnabled } = body;
 
   // Validate pushDisabledTypes if provided
   let pushDisabledTypes: string[] | undefined;
@@ -109,11 +107,6 @@ export async function PATCH(req: Request) {
     pushDisabledTypes = [...new Set(body.pushDisabledTypes)];
   }
 
-  const digestHour =
-    body.digestHour !== undefined
-      ? Math.max(0, Math.min(23, Math.floor(body.digestHour)))
-      : undefined;
-
   const pref = await prisma.notificationPreference.upsert({
     where: { userId: session.user.id },
     create: {
@@ -122,16 +115,12 @@ export async function PATCH(req: Request) {
       broadcastEnabled: broadcastEnabled ?? false,
       pushEnabled: pushEnabled ?? false,
       pushDisabledTypes: pushDisabledTypes ?? [],
-      deliveryMode: deliveryMode ?? "instant",
-      digestHour: digestHour ?? 8,
     },
     update: {
       ...(disabledTypes !== undefined ? { disabledTypes } : {}),
       ...(broadcastEnabled !== undefined ? { broadcastEnabled } : {}),
       ...(pushEnabled !== undefined ? { pushEnabled } : {}),
       ...(pushDisabledTypes !== undefined ? { pushDisabledTypes } : {}),
-      ...(deliveryMode !== undefined ? { deliveryMode } : {}),
-      ...(digestHour !== undefined ? { digestHour } : {}),
     },
   });
 
@@ -147,8 +136,6 @@ export async function PATCH(req: Request) {
     allNotificationsRequired: isAllNotificationsRequired(user?.role),
     pushEnabled: pref.pushEnabled,
     pushDisabledTypes: pref.pushDisabledTypes,
-    deliveryMode: pref.deliveryMode,
-    digestHour: pref.digestHour,
     hasSubscription: Boolean(user?.pushSubscription),
     knownTypes: KNOWN_TYPES,
   });

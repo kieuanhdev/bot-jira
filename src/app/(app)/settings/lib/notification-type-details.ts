@@ -7,8 +7,6 @@ export type Preferences = {
   pushDisabledTypes: string[];
   knownTypes: string[];
   hasSubscription: boolean;
-  deliveryMode?: string;
-  digestHour?: number;
 };
 
 export {

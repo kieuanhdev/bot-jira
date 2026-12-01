@@ -24,7 +24,7 @@ web cung cấp board, automation, release gate và notification.
 | 6 | **Tự tạo task Jira từ Sentry** (cron) | ✅ M2: Idempotent qua `SentryIssueImported` mapping, phục hồi qua label, backoff + failed sau 5 lần |
 | 7 | **Check nhánh chưa merge** (Bitbucket DC + Jira comment) | ✅ M2 + parse-comment: `check-branches` (API, cần token) + `parse-comment-branches` (parse Jira comment, không cần token) |
 | 8 | **Stale / task ngâm** + phân tích bottleneck | ✅ M8: per-status SLA, 8 lý do chờ, dashboard bottleneck + trend + support view |
-| 9 | **Notification** in-app + Web Push + **Inbox lệnh chuyển trạng thái** | ✅ M5: Outbox retry/backoff/dedupe, preference theo event type, digest mode |
+| 9 | **Notification** in-app + Web Push + **Inbox lệnh chuyển trạng thái** | ✅ M5: Outbox retry/backoff/dedupe, preference theo event type |
 | 10 | **Watch** task quan tâm + notify comment mới | ✅ M5: Nhận comment từ Jira webhook + polling fallback |
 | 11 | **Chat (Discord)** — nhận cảnh báo + chạy command an toàn | ✅ M6: `ChatProvider` vendor-neutral, adapter Discord, outbound alert + command có confirm/audit |
 

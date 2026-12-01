@@ -24,13 +24,15 @@ describe("NotifyPreferencesBodySchema", () => {
     const r = NotifyPreferencesBodySchema.safeParse({
       disabledTypes: ["comment"],
       pushEnabled: true,
-      deliveryMode: "digest",
-      digestHour: 9,
     });
     expect(r.success).toBe(true);
   });
-  it("rejects a non-array disabledTypes and an unknown deliveryMode", () => {
+  it("rejects a non-array disabledTypes", () => {
     expect(NotifyPreferencesBodySchema.safeParse({ disabledTypes: "x" }).success).toBe(false);
-    expect(NotifyPreferencesBodySchema.safeParse({ deliveryMode: "weekly" }).success).toBe(false);
+  });
+  it("ignores the removed digest fields sent by older clients", () => {
+    const r = NotifyPreferencesBodySchema.safeParse({ pushEnabled: true, deliveryMode: "digest", digestHour: 9 });
+    expect(r.success).toBe(true);
+    expect(r.data).toEqual({ pushEnabled: true });
   });
 });

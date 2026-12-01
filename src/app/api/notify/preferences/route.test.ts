@@ -79,8 +79,6 @@ describe("Notification Preferences API", () => {
         allNotificationsRequired: false,
         pushEnabled: true,
         pushDisabledTypes: ["system"],
-        deliveryMode: "digest",
-        digestHour: 9,
         hasSubscription: true,
         knownTypes: KNOWN_TYPES,
       });
@@ -100,8 +98,8 @@ describe("Notification Preferences API", () => {
       expect(data.allNotificationsRequired).toBe(false);
       expect(data.pushEnabled).toBe(false);
       expect(data.pushDisabledTypes).toEqual([]);
-      expect(data.deliveryMode).toBe("instant");
-      expect(data.digestHour).toBe(8);
+      expect(data).not.toHaveProperty("deliveryMode");
+      expect(data).not.toHaveProperty("digestHour");
       expect(data.hasSubscription).toBe(false);
     });
 
@@ -230,8 +228,11 @@ describe("Notification Preferences API", () => {
       expect(json.allNotificationsRequired).toBe(false);
       expect(json.pushEnabled).toBe(true);
       expect(json.pushDisabledTypes).toEqual(["stale"]);
-      expect(json.deliveryMode).toBe("digest");
-      expect(json.digestHour).toBe(10);
+      expect(json).not.toHaveProperty("deliveryMode");
+      expect(json).not.toHaveProperty("digestHour");
+      const upsertArgs = prismaMock.notificationPreference.upsert.mock.calls[0][0];
+      expect(upsertArgs.create).not.toHaveProperty("deliveryMode");
+      expect(upsertArgs.update).not.toHaveProperty("deliveryMode");
     });
   });
 });

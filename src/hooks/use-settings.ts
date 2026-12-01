@@ -74,8 +74,6 @@ export type NotificationPreferences = {
   pushDisabledTypes: string[];
   knownTypes: string[];
   hasSubscription: boolean;
-  deliveryMode?: string;
-  digestHour?: number;
 };
 
 export function useNotificationPreferences() {

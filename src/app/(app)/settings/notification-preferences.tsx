@@ -20,7 +20,6 @@ import {
   type Preferences,
 } from "./lib/notification-type-details";
 import { BroadcastCard } from "./notification-preferences/broadcast-card";
-import { DeliveryModeCard } from "./notification-preferences/delivery-mode-card";
 import { WebPushCard } from "./notification-preferences/web-push-card";
 
 export function NotificationPreferences() {
@@ -63,8 +62,6 @@ export function NotificationPreferences() {
     pushDisabledTypes: [],
     knownTypes: Object.keys(TYPE_DETAILS),
     hasSubscription: false,
-    deliveryMode: "instant",
-    digestHour: 8,
   };
 
   const knownTypes = values.knownTypes.length > 0 ? values.knownTypes : Object.keys(TYPE_DETAILS);
@@ -150,18 +147,6 @@ export function NotificationPreferences() {
       // handled in hook
     } finally {
       setTestSending(false);
-    }
-  };
-
-  // Toggle delivery mode
-  const handleDeliveryModeChange = (mode: "instant" | "digest") => {
-    mutatePrefs({ deliveryMode: mode });
-  };
-
-  const handleDigestHourChange = (hour: string) => {
-    const parsed = parseInt(hour, 10);
-    if (!isNaN(parsed)) {
-      mutatePrefs({ digestHour: parsed });
     }
   };
 
@@ -330,13 +315,6 @@ export function NotificationPreferences() {
         values={values}
         pending={mutation.isPending}
         onChange={(broadcastEnabled) => mutatePrefs({ broadcastEnabled })}
-      />
-
-      <DeliveryModeCard
-        values={values}
-        pending={mutation.isPending}
-        onModeChange={handleDeliveryModeChange}
-        onHourChange={handleDigestHourChange}
       />
 
       <WebPushCard

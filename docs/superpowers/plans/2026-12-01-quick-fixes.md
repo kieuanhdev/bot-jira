@@ -52,9 +52,9 @@ Files:
 **Không đụng** digest của Discord (`buildChatDigest`, `chatDigestGroupPrefix`, `CHAT_DIGEST_WINDOW_MS` trong `src/lib/notify/chat-delivery.ts`, `deliver-notifications.ts`) — đó là gom tin Discord, khác chức năng.
 
 Steps:
-- [ ] Sau khi sửa: `grep -rn "deliveryMode\|digestHour" src` chỉ còn lại (nếu có) trong test đã cập nhật hoặc không còn gì.
-- [ ] Chạy test của `src/app/api/notify/preferences`, `src/lib/api/schemas/notify.test.ts`.
-- [ ] Commit: `refactor(notify): remove the unused daily digest delivery mode`
+- [x] Sau khi sửa: `grep -rn "deliveryMode\|digestHour" src` chỉ còn lại (nếu có) trong test đã cập nhật hoặc không còn gì.
+- [x] Chạy test của `src/app/api/notify/preferences`, `src/lib/api/schemas/notify.test.ts`.
+- [x] Commit: `refactor(notify): remove the unused daily digest delivery mode`
 
 QA tay: Settings → Thông báo không còn thẻ "Cách nhận thông báo"/digest; bật/tắt từng loại thông báo vẫn lưu được.
 
