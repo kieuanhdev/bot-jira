@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
-import { notifyUser, usersByJiraUsernames } from "@/lib/notify";
+import { usersByJiraUsernames } from "@/lib/notify";
+import { queueDigestItem } from "@/lib/notify/morning-digest-store";
 import type { WorkerLog } from "../guard";
 import { computeAges } from "@/lib/stale/age";
 import { classifyStale, STALE_REASON_LABELS } from "@/lib/stale/classify";
@@ -144,8 +145,9 @@ export async function runStaleDetect(now: Date = new Date()): Promise<WorkerLog>
         const eventId = `stale:${issue.jiraKey}:${severity}:${overBy}`;
         for (const u of users) {
           try {
-            await notifyUser(u.id, {
-              type: "stale",
+            await queueDigestItem(u.id, {
+              section: "self",
+              kind: "sla",
               title: `Task ${issue.jiraKey} vượt quá SLA (+${overBy} ngày)`,
               body: `"${issue.summary}" — ${reasonLabel}, ${ages.stateAgeDays} ngày ở "${issue.status}" (SLA ${sla.days} ngày).`,
               link: `/issue/${issue.jiraKey}`,

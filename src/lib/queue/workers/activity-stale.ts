@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isActivityStale, latestActivity } from "@/lib/issues/activity-stale";
 import { loadWorkingCalendar } from "@/lib/worklogs/context";
 import { isWorkingDay, workDateKey } from "@/lib/date/working-calendar";
-import { notifyUser } from "@/lib/notify";
+import { queueDigestItem } from "@/lib/notify/morning-digest-store";
 import type { WorkerLog } from "../guard";
 
 export async function runActivityStaleScan(now = new Date()): Promise<WorkerLog> {
@@ -53,8 +53,9 @@ export async function runActivityStaleScan(now = new Date()): Promise<WorkerLog>
       select: { userId: true },
     });
     for (const leader of leaders) {
-      await notifyUser(leader.userId, {
-        type: "stale",
+      await queueDigestItem(leader.userId, {
+        section: "lead",
+        kind: "activity_stale",
         severity: "warning",
         title: `${issue.jiraKey} không có hoạt động 2 ngày làm việc`,
         body: issue.summary,

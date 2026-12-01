@@ -4,7 +4,7 @@ import { addDaysToKey } from "@/lib/date";
 import { isWorkingDay, workDateKey, type WorkingCalendar } from "@/lib/date/working-calendar";
 import { loadWorkingCalendar } from "@/lib/worklogs/context";
 import { evaluateStandardization, formatMissingSummary } from "@/lib/issues/standardization";
-import { notifyUser } from "@/lib/notify";
+import { queueDigestItem } from "@/lib/notify/morning-digest-store";
 import { logSwallowed } from "@/lib/logger";
 import type { WorkerLog } from "../guard";
 
@@ -71,8 +71,9 @@ export async function runStandardizationScan(now = new Date()): Promise<WorkerLo
       select: { userId: true },
     });
     for (const leader of leaders) {
-      await notifyUser(leader.userId, {
-        type: "worklog",
+      await queueDigestItem(leader.userId, {
+        section: "lead",
+        kind: "standardization",
         severity: "warning",
         title: `${issue.jiraKey} chưa đạt chuẩn sau 2 ngày làm việc`,
         body: formatMissingSummary(result.missing),
