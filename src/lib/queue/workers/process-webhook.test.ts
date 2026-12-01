@@ -60,6 +60,7 @@ vi.mock("@/lib/prisma", () => ({
       upsert: vi.fn().mockResolvedValue({}),
     },
     ciBuildStatus: {
+      findFirst: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
     },
     jiraProject: {
@@ -381,7 +382,8 @@ describe("process-webhook for Sentry and CI", () => {
     expect(markEventProcessed).toHaveBeenCalledWith("ev-1");
   });
 
-  it("upserts a terminal CI status and sends one deduplicated notification", async () => {
+  it("upserts a terminal CI status and sends one deduplicated recovery notification", async () => {
+    vi.mocked(prisma.ciBuildStatus.findFirst).mockResolvedValueOnce({ status: "failed" } as never);
     vi.mocked(prisma.integrationEvent.findUnique).mockResolvedValue(
       eventRow({
         runId: "run-7",
@@ -412,9 +414,20 @@ describe("process-webhook for Sentry and CI", () => {
       expect.objectContaining({
         type: "ci",
         severity: "success",
+        title: "CI team/app / main đã xanh trở lại",
         eventKey: "ci:passed:team/app:abcdef1234567890:run-7",
       })
     );
     expect(markEventProcessed).toHaveBeenCalledWith("ev-1");
+  });
+
+  it("stays quiet for a CI success that follows a success", async () => {
+    vi.mocked(prisma.integrationEvent.findUnique).mockResolvedValue(
+      eventRow({ runId: "run-8", status: "passed", repo: "team/app", branch: "main", commit: "abcdef1234567890" }, "ci")
+    );
+    vi.mocked(notifyAll).mockClear();
+    const result = await runProcessWebhook({ source: "ci", eventId: "ev-2" });
+    expect(result.ok).toBe(true);
+    expect(notifyAll).not.toHaveBeenCalled();
   });
 });
