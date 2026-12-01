@@ -6,6 +6,8 @@ import { api } from "@/lib/api-client";
 import { issuesKeys, projectsKeys } from "@/lib/query-keys";
 import type { BoardBootstrap } from "@/lib/board/bootstrap";
 import type { ListOptions } from "../board-list-view";
+import { useFrequentAssignees } from "@/hooks/use-frequent-assignees";
+import { prioritizeAssignees } from "@/lib/issues/prioritize-assignees";
 
 export interface FilterOptionsData {
   assignees: string[];
@@ -44,7 +46,12 @@ export function useBoardFilterOptions(
     retry: 0,
   });
 
-  const assignees = useMemo(() => optData?.assignees ?? [], [optData?.assignees]);
+  const frequentAssignees = useFrequentAssignees(selectedProject);
+  // Pickers that assign a task list the people this user assigns to most first.
+  const assignees = useMemo(
+    () => prioritizeAssignees(optData?.assignees ?? [], frequentAssignees),
+    [optData?.assignees, frequentAssignees]
+  );
 
   const listOptions = useMemo<ListOptions>(() => {
     const everyone = [
@@ -57,14 +64,14 @@ export function useBoardFilterOptions(
     ].sort((a, b) => a.localeCompare(b));
     return {
       statuses: optData?.statuses ?? [],
-      assignees: everyone,
+      assignees: prioritizeAssignees(everyone, frequentAssignees),
       types: optData?.types ?? [],
       epics: optData?.epics ?? [],
       reporters: everyone,
       approvers: everyone,
       testers: everyone,
     };
-  }, [optData]);
+  }, [optData, frequentAssignees]);
 
   const filterBarOptions = useMemo(() => {
     const personOpts = (values: string[] | undefined) =>

@@ -15,6 +15,8 @@ export const issuesKeys = {
   dependencies: (jiraKey: string) => ["issues", jiraKey, "dependencies"] as const,
   /** `["issues", "filters", <project or "bulk">]`. */
   filters: (scope: string) => ["issues", "filters", scope] as const,
+  /** `["issues", "frequent-assignees", <project or "all">]` — people the user assigns to most. */
+  frequentAssignees: (project: string) => ["issues", "frequent-assignees", project || "all"] as const,
   /** `["issues", <jiraKey>, "versions"]` — available project versions for an issue. */
   versions: (jiraKey: string) => ["issues", jiraKey, "versions"] as const,
   /** `["issues", <jiraKey>, "link-types"]` — issue link types offered by Jira. */

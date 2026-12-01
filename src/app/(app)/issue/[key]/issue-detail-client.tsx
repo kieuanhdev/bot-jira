@@ -61,7 +61,7 @@ export function IssueDetailClient({
     jiraBaseUrl,
     bitbucketBaseUrl,
     versionsList,
-    filterOpts,
+    assigneeOptions,
     projectVersions,
     branches,
     syncDevStatusMutation,
@@ -114,7 +114,7 @@ export function IssueDetailClient({
 
       <IssueDetailActions
         assigneeJira={issue.assigneeJira}
-        assignees={filterOpts?.assignees ?? []}
+        assignees={assigneeOptions}
         meName={me?.jiraName}
         onAssign={handleAssign}
         priority={issue.priority}

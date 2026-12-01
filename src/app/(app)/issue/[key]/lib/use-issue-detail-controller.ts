@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, getErrorMessage } from "@/lib/api-client";
 import { useBranchLink } from "@/hooks/use-branches";
+import { useFrequentAssignees } from "@/hooks/use-frequent-assignees";
+import { prioritizeAssignees } from "@/lib/issues/prioritize-assignees";
 import {
   useIssueFieldMutation,
   useIssueTransition,
@@ -97,6 +99,11 @@ export function useIssueDetailController(initialIssue: IssueDetail, refreshOnMou
     queryFn: () => api<{ assignees: string[]; priorities: string[] }>(`/api/issues/filters?project=${projectKey}`),
     staleTime: 60_000,
   });
+  const frequentAssignees = useFrequentAssignees(projectKey);
+  const assigneeOptions = useMemo(
+    () => prioritizeAssignees(filterOpts?.assignees ?? [], frequentAssignees),
+    [filterOpts?.assignees, frequentAssignees]
+  );
 
   const { data: projectVersions } = useQuery({
     queryKey: issuesKeys.versions(issue.jiraKey),
@@ -389,6 +396,7 @@ export function useIssueDetailController(initialIssue: IssueDetail, refreshOnMou
     bitbucketBaseUrl,
     versionsList,
     filterOpts,
+    assigneeOptions,
     projectVersions,
     branches,
     syncDevStatusMutation,
