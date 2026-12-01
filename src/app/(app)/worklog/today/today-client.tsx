@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Clock, GitCommitHorizontal, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, ClipboardCheck, Clock, GitCommitHorizontal, Plus, Sparkles, Trash2, Users } from "lucide-react";
 import { api, getErrorMessage } from "@/lib/api-client";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { formatClock } from "@/lib/worklogs/policy";
@@ -92,13 +92,12 @@ function blankLine(): Line {
   };
 }
 
-export function TodayWorklogClient() {
+export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: boolean }) {
   const queryClient = useQueryClient();
   const [date, setDate] = useState<string | null>(null);
   // Edits are kept per day so switching days does not mix lines.
   const [drafts, setDrafts] = useState<Record<string, Line[]>>({});
   const [message, setMessage] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
-  const [leaveHalf, setLeaveHalf] = useState(true);
 
   const query = useQuery({
     queryKey: ["worklogs", "suggestions", date ?? "today"],
@@ -162,11 +161,11 @@ export function TodayWorklogClient() {
   });
 
   const declareLeave = useMutation({
-    mutationFn: () => api("/api/worklogs/leave", { method: "POST", body: { date: workDate, half: leaveHalf } }),
-    onSuccess: async () => {
+    mutationFn: (half: boolean) => api("/api/worklogs/leave", { method: "POST", body: { date: workDate, half } }),
+    onSuccess: async (_result, half) => {
       setMessage({
         tone: "success",
-        text: leaveHalf ? `Đã khai nghỉ nửa ngày ${dayLabel(workDate)}. Mục tiêu còn 4h.` : `Đã khai nghỉ cả ngày ${dayLabel(workDate)}.`,
+        text: half ? `Đã khai nghỉ nửa ngày ${dayLabel(workDate)}. Mục tiêu còn 4h.` : `Đã khai nghỉ cả ngày ${dayLabel(workDate)}.`,
       });
       setDrafts((prev) => {
         const next = { ...prev };
@@ -230,6 +229,22 @@ export function TodayWorklogClient() {
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                 Gợi ý lại
               </Button>
+              {canViewTeam ? (
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <Button asChild variant="outline" size="sm" className="cursor-pointer">
+                    <Link href="/worklog/team">
+                      <Users className="h-4 w-4" aria-hidden="true" />
+                      Xem worklog nhóm
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" size="sm" className="cursor-pointer">
+                    <Link href="/worklog/approvals">
+                      <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                      Duyệt worklog
+                    </Link>
+                  </Button>
+                </div>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -295,23 +310,40 @@ export function TodayWorklogClient() {
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Thêm dòng
               </Button>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <label className="flex cursor-pointer items-center gap-2">
-                  <Checkbox checked={leaveHalf} onCheckedChange={(value) => setLeaveHalf(value === true)} />
-                  Nửa ngày
-                </label>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="cursor-pointer"
-                  disabled={declareLeave.isPending}
-                  onClick={() => declareLeave.mutate()}
-                >
-                  Khai nghỉ phép {dayLabel(workDate)}
-                </Button>
-              </div>
             </div>
+
+            {!data.leave ? (
+              <div className="space-y-2 rounded-lg border border-border bg-card p-4">
+                <div>
+                  <p className="text-sm font-medium">Báo nghỉ phép ngày {dayLabel(workDate)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Chỉ bấm khi bạn thật sự nghỉ ngày này. Khai nhầm thì bấm «Hủy khai nghỉ» để hoàn lại.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={declareLeave.isPending}
+                    onClick={() => declareLeave.mutate(true)}
+                  >
+                    Nghỉ nửa ngày (log 4h)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={declareLeave.isPending}
+                    onClick={() => declareLeave.mutate(false)}
+                  >
+                    Nghỉ cả ngày (không cần log)
+                  </Button>
+                </div>
+              </div>
+            ) : null}
 
             {message ? <FeedbackBanner tone={message.tone}>{message.text}</FeedbackBanner> : null}
           </>
