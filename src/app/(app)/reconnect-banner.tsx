@@ -5,6 +5,8 @@ import Link from "next/link";
 import { api } from "@/lib/api-client";
 import { meKeys } from "@/lib/query-keys";
 import { AlertTriangle, ArrowRight } from "lucide-react";
+import { JIRA_TOKEN_SETTINGS_HREF } from "@/lib/jira/token-settings-link";
+import { focusJiraTokenField } from "./settings/lib/focus-jira-token";
 
 type Integrations = {
   jira: { linked: boolean; status: { ok: boolean; detail?: string } };
@@ -37,7 +39,11 @@ export function ReconnectBanner() {
         </span>
       </div>
       <Link
-        href="/settings"
+        href={JIRA_TOKEN_SETTINGS_HREF}
+        onClick={(event) => {
+          // Already on Settings: a hash-only navigation does not remount the page, so focus the field here.
+          if (focusJiraTokenField()) event.preventDefault();
+        }}
         className="flex shrink-0 items-center gap-1 text-xs font-semibold underline underline-offset-4 hover:opacity-80 transition-opacity cursor-pointer"
       >
         <span>Cập nhật token</span>

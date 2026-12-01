@@ -3,6 +3,7 @@ import { notifyUser } from "@/lib/notify";
 import { toDateKey } from "@/lib/date";
 import { userJiraAuth } from "@/lib/user-creds";
 import { checkJiraTokenValidity, listExpiringJiraTokens } from "@/lib/jira/token-health";
+import { JIRA_TOKEN_SETTINGS_HREF } from "@/lib/jira/token-settings-link";
 
 /**
  * Token alerts go out as "worklog" notifications: they replace the log-work
@@ -25,7 +26,7 @@ async function notifyOnce(
 ): Promise<boolean> {
   const already = await prisma.notification.findFirst({ where: { userId, type: ALERT_TYPE, eventKey } });
   if (already) return false;
-  await notifyUser(userId, { type: ALERT_TYPE, link: "/settings", eventKey, ...message });
+  await notifyUser(userId, { type: ALERT_TYPE, link: JIRA_TOKEN_SETTINGS_HREF, eventKey, ...message });
   return true;
 }
 

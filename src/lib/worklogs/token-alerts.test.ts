@@ -62,7 +62,7 @@ describe("ensureJiraTokenUsable", () => {
       expect.objectContaining({
         type: "worklog",
         severity: "danger",
-        link: "/settings",
+        link: "/settings#jira",
         eventKey: `jira-token-invalid:u1:${verifiedAt.toISOString()}`,
       })
     );

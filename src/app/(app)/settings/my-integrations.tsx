@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Card,
   CardContent,
@@ -20,6 +20,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meKeys, releasesKeys } from "@/lib/query-keys";
 import { api, getErrorMessage } from "@/lib/api-client";
 import { useSaveCredentials, useDisconnectCredential } from "@/hooks/use-settings";
+import { JIRA_TOKEN_SECTION_ID } from "@/lib/jira/token-settings-link";
+import { focusJiraTokenField, JIRA_TOKEN_INPUT_ID } from "./lib/focus-jira-token";
 
 type Status = { ok: boolean; detail?: string };
 type Integrations = {
@@ -61,12 +63,21 @@ export function MyIntegrations() {
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [disconnecting, setDisconnecting] = useState<"jira" | "bitbucket" | "sentry" | null>(null);
 
+  // Where the last save was started from, so its result shows next to that button.
+  const [saveOrigin, setSaveOrigin] = useState<"jira" | "all">("all");
+
+  // Links such as the "reconnect Jira" notification open /settings#jira.
+  useEffect(() => {
+    if (window.location.hash === `#${JIRA_TOKEN_SECTION_ID}`) focusJiraTokenField();
+  }, []);
+
   const saveMutation = useSaveCredentials();
   const disconnectMutation = useDisconnectCredential();
 
   const serviceLabel = { jira: "Jira", bitbucket: "Bitbucket", sentry: "Sentry" } as const;
 
   function disconnect(service: "jira" | "bitbucket" | "sentry") {
+    setSaveOrigin(service === "jira" ? "jira" : "all");
     if (!confirm(`Ngắt kết nối ${serviceLabel[service]}?`)) return;
     setDisconnecting(service);
     setSaveMsg(null);
@@ -163,7 +174,10 @@ export function MyIntegrations() {
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {/* Jira */}
-        <div className="flex flex-col gap-3">
+        <div
+          id={JIRA_TOKEN_SECTION_ID}
+          className="-m-3 flex scroll-mt-24 flex-col gap-3 rounded-lg p-3 ring-primary/50 transition-shadow duration-200 data-[highlight=true]:ring-2 data-[highlight=true]:bg-primary/5"
+        >
           <div className="flex items-center justify-between">
             <Label className="text-sm font-semibold">Jira</Label>
             <div className="flex items-center gap-2">
@@ -214,17 +228,35 @@ export function MyIntegrations() {
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">
-              Jira API token {jiraToken ? "(để trống để giữ nguyên)" : ""}
+            <Label htmlFor={JIRA_TOKEN_INPUT_ID} className="text-xs text-muted-foreground">
+              Jira API token {data?.jira.linked ? "(để trống để giữ token hiện tại)" : ""}
             </Label>
             <Input
+              id={JIRA_TOKEN_INPUT_ID}
               type="password"
               value={jiraToken}
               onChange={(e) => setJiraToken(e.target.value)}
-              placeholder={jiraToken ? "•••• (giữ nguyên hiện tại)" : "Dán Jira API token của bạn"}
+              placeholder={data?.jira.linked ? "Dán token mới để thay token hiện tại" : "Dán Jira API token của bạn"}
               autoComplete="off"
             />
           </div>
+          {jiraToken.trim() && (
+            <Button
+              type="button"
+              onClick={(e) => {
+                setSaveOrigin("jira");
+                save(e);
+              }}
+              disabled={saveMutation.isPending}
+              className="w-fit cursor-pointer"
+            >
+              {saveMutation.isPending ? "Đang lưu & xác minh…" : "Lưu token Jira"}
+            </Button>
+          )}
+          {saveOrigin === "jira" && formError && <FeedbackBanner tone="destructive">{formError}</FeedbackBanner>}
+          {saveOrigin === "jira" && saveMsg && (
+            <FeedbackBanner tone={saveMsg.ok ? "success" : "warning"}>{saveMsg.text}</FeedbackBanner>
+          )}
         </div>
 
         {/* Bitbucket */}
@@ -366,12 +398,17 @@ export function MyIntegrations() {
           )}
         </div>
 
-        {formError && <FeedbackBanner tone="destructive">{formError}</FeedbackBanner>}
-        {saveMsg && (
+        {saveOrigin === "all" && formError && <FeedbackBanner tone="destructive">{formError}</FeedbackBanner>}
+        {saveOrigin === "all" && saveMsg && (
           <FeedbackBanner tone={saveMsg.ok ? "success" : "warning"}>{saveMsg.text}</FeedbackBanner>
         )}
 
-        <Button type="submit" onClick={save} disabled={saveMutation.isPending} className="w-fit">
+        <Button
+          type="submit"
+          onClick={(e) => {
+            setSaveOrigin("all");
+            save(e);
+          }} disabled={saveMutation.isPending} className="w-fit">
           {saveMutation.isPending ? "Đang lưu & xác minh…" : "Lưu & xác minh"}
         </Button>
       </CardContent>
