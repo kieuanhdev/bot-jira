@@ -9,6 +9,7 @@ import type {
   BbPullRequest,
   BbUser,
   BranchStatusItem,
+  KnownBranchPr,
 } from "./types";
 import {
   clearBitbucketCredsCache,
@@ -37,6 +38,7 @@ export type {
   BbPullRequest,
   BbUser,
   BranchStatusItem,
+  KnownBranchPr,
 };
 
 // Re-export transport and credential helpers
@@ -81,6 +83,8 @@ export const bitbucket = {
   getDefaultBranch: (repo: string, creds?: BbCreds) =>
     branchesResource.getDefaultBranch(repo, creds),
   branchStatus: (repo: string, creds?: BbCreds) => branchesResource.branchStatus(repo, creds),
+  branchStatusIncremental: (repo: string, known: Map<string, KnownBranchPr>, creds?: BbCreds) =>
+    branchesResource.branchStatusIncremental(repo, known, creds),
 
   // Pull Requests
   listPullRequests: (repo: string, creds?: BbCreds, maxPages = 500) =>

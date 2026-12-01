@@ -111,9 +111,21 @@ export type Paged<T> = {
   start: number;
 };
 
+/** Pull request facts already stored for a branch (BranchInfo), reused when the PR is not re-fetched. */
+export type KnownBranchPr = {
+  prId: number | null;
+  prState: string | null;
+  prTitle: string | null;
+  prUrl: string | null;
+  prDestinationBranch: string | null;
+  prUpdatedAt: Date | null;
+  merged: boolean;
+};
+
 export type BranchStatusItem = {
   branch: BbBranch;
   pr?: BbPullRequest;
+  prId?: number;
   merged: boolean;
   prState?: string;
   prDestinationBranch?: string;

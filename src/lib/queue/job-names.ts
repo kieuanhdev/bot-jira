@@ -27,6 +27,7 @@ export const JOB_NAMES = [
   "worklog-review-morning",
   "worklog-escalate",
   "standardization-scan",
+  "prune-retention",
 ] as const;
 
 export type JobName = (typeof JOB_NAMES)[number];
@@ -46,17 +47,17 @@ export const QUEUE_EXPIRE_SECONDS: Record<JobName, number | "jira-sync"> = {
   "check-branches": 300,
   "sync-dev-status": 300,
   "parse-comment-branches": 120,
-  "poll-pr-comments": 180,
+  "poll-pr-comments": 900,
   "ai-score": 300,
   "ai-type-check": 600,
   "sentry-import": 120,
-  "stale-detect": 300,
+  "stale-detect": 1800,
   "bulk-op": 3600,
   "process-webhook": 120,
   "deliver-notifications": 60,
   "health-alert": 60,
-  "capture-project-report-snapshots": 300,
-  "detect-people-fields": 300,
+  "capture-project-report-snapshots": 1800,
+  "detect-people-fields": 1800,
   "reconcile-deleted-issues": 900,
   "notify-unmerged-prs": 300,
   "sync-worklogs": 300,
@@ -64,6 +65,7 @@ export const QUEUE_EXPIRE_SECONDS: Record<JobName, number | "jira-sync"> = {
   "worklog-review-morning": 300,
   "worklog-escalate": 180,
   "standardization-scan": 600,
+  "prune-retention": 1800,
 };
 
 export function getJobExpireSeconds(scope: string, defaultSeconds = 300): number {

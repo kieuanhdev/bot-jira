@@ -19,9 +19,10 @@ export async function POST(
   }
 
   const { name } = await props.params;
-  const allowlist = new Set<string>(buildScheduleDefinitions(env.pollIntervalMs).map((s) => s.name));
+  const definitions = buildScheduleDefinitions(env.pollIntervalMs);
+  const definition = definitions.find((s) => s.name === (name as JobName));
 
-  if (!allowlist.has(name as JobName)) {
+  if (!definition) {
     return NextResponse.json(
       { error: `Job '${name}' is not in manual run allowlist` },
       { status: 400 }
@@ -30,10 +31,21 @@ export async function POST(
 
   try {
     const boss = await startBoss();
+
+    // A job that is still running must not be started a second time. The queue
+    // counts can trail by up to a minute, so the shared throttle below is the
+    // second line of defence.
+    const queue = await boss.getQueue(name).catch(() => null);
+    if (queue && queue.activeCount > 0) {
+      return NextResponse.json({ error: "Job is already queued or running" }, { status: 409 });
+    }
+
+    // Same throttle slot and expiry as the scheduled run (no separate key), so a manual
+    // run and the scheduled one cannot start together and a long job is not expired early.
     // `force` lets time-gated jobs (worklog reminders) run outside their window when an admin clicks Run.
     const jobId = await boss.send(name, { force: true }, {
-      singletonKey: `${name}:manual`,
-      singletonSeconds: 30,
+      singletonSeconds: definition.options.singletonSeconds,
+      expireInSeconds: definition.options.expireInSeconds,
       retryLimit: 0,
     });
 

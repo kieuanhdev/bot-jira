@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { runPollPrComments, isPrCandidate } from "./poll-pr-comments";
+import { runPollPrComments, isPrCandidate, PR_COMMENT_REPO_CONCURRENCY } from "./poll-pr-comments";
 import { prisma } from "@/lib/prisma";
 import { bitbucket, type BbPullRequest, type BbPrActivity } from "@/lib/bitbucket/client";
 import { notifyPrComment } from "@/lib/bitbucket/notify-pr-comment";
@@ -54,61 +53,23 @@ vi.mock("@/lib/bitbucket/notify-pr-comment", () => ({
 }));
 
 describe("isPrCandidate", () => {
-  it("always includes OPEN pull requests", () => {
-    const pr = { id: 1, state: "OPEN" } as BbPullRequest;
-    expect(isPrCandidate(pr, new Set(["user1"]))).toBe(true);
+  it("includes OPEN pull requests", () => {
+    expect(isPrCandidate({ id: 1, state: "OPEN" } as BbPullRequest)).toBe(true);
   });
 
-  it("includes MERGED PRs if author matches registered user tokens", () => {
-    const pr = {
-      id: 2,
-      state: "MERGED",
-      author: { user: { name: "anhnk_mb" } },
-      updatedDate: Date.now() - 1000 * 3600,
-    } as unknown as BbPullRequest;
-    expect(isPrCandidate(pr, new Set(["anhnk_mb"]))).toBe(true);
+  it("includes a pull request without a state", () => {
+    expect(isPrCandidate({ id: 2 } as BbPullRequest)).toBe(true);
   });
 
-  it("excludes MERGED PRs if no matching user tokens", () => {
+  it.each(["MERGED", "DECLINED"])("ignores %s pull requests, even recent ones by a registered user", (state) => {
     const pr = {
       id: 3,
-      state: "MERGED",
-      author: { user: { name: "other_user" } },
-      updatedDate: Date.now() - 1000 * 3600,
-    } as unknown as BbPullRequest;
-    expect(isPrCandidate(pr, new Set(["anhnk_mb"]))).toBe(false);
-  });
-
-  it("excludes ancient MERGED PRs older than 180 days", () => {
-    const pr = {
-      id: 4,
-      state: "MERGED",
+      state,
       author: { user: { name: "anhnk_mb" } },
-      updatedDate: Date.now() - 200 * 24 * 3600 * 1000,
+      title: "fix EPM-3291",
+      updatedDate: Date.now() - 1000,
     } as unknown as BbPullRequest;
-    expect(isPrCandidate(pr, new Set(["anhnk_mb"]))).toBe(false);
-  });
-
-  it("includes MERGED PRs if branch name contains a registered Jira key", () => {
-    const pr = {
-      id: 5,
-      state: "MERGED",
-      author: { user: { name: "someone_else" } },
-      fromRef: { branch: "feature/EPM-999-fix" },
-      updatedDate: Date.now() - 1000 * 3600,
-    } as unknown as BbPullRequest;
-    expect(isPrCandidate(pr, new Set(), new Set(["EPM-999"]))).toBe(true);
-  });
-
-  it("includes MERGED PRs if PR title contains a registered Jira key", () => {
-    const pr = {
-      id: 6,
-      state: "DECLINED",
-      author: { user: { name: "someone_else" } },
-      title: "Fix bug EPM-888 in checkout",
-      updatedDate: Date.now() - 1000 * 3600,
-    } as unknown as BbPullRequest;
-    expect(isPrCandidate(pr, new Set(), new Set(["EPM-888"]))).toBe(true);
+    expect(isPrCandidate(pr)).toBe(false);
   });
 });
 
@@ -122,7 +83,6 @@ describe("runPollPrComments", () => {
     vi.mocked(bitbucket.allRepos).mockResolvedValue(["EPM/easy_pos"]);
     vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(null);
     const mockPr = { id: 10, title: "Test PR", state: "OPEN", fromRef: { branch: "feat/1" } } satisfies BbPullRequest;
-    vi.mocked(bitbucket.listPullRequests).mockResolvedValue([mockPr]);
     vi.mocked(bitbucket.listOpenPullRequests).mockResolvedValue([mockPr]);
     vi.mocked(bitbucket.listPullRequestActivities).mockResolvedValue([
       {
@@ -148,26 +108,21 @@ describe("runPollPrComments", () => {
     });
   });
 
-  it("notifies for comments newer than the existing cursor on OPEN and MERGED PRs", async () => {
+  it("notifies for comments newer than the existing cursor on an OPEN PR", async () => {
     const now = Date.now();
-    const cursorTime = now - 5000;
     vi.mocked(bitbucket.allRepos).mockResolvedValue(["EPM/easy_pos"]);
-    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(cursorRow(String(cursorTime)));
-    vi.mocked(prisma.user.findMany).mockResolvedValue([
-      { id: "u1", jiraUsername: "anhnk_mb", email: "anhnk@intern.vn", bitbucketUserEnc: null },
-    ] as unknown as Parameters<typeof prisma.user.findMany>[0] extends undefined ? never : any);
+    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(cursorRow(String(now - 5000)));
 
-    const mergedPr = {
+    const openPr = {
       id: 21,
       title: "fix EPM-3291",
-      state: "MERGED",
+      state: "OPEN",
       author: { user: { name: "anhnk_mb" } },
-      updatedDate: now - 3600_000, // merged recently
+      updatedDate: now - 500,
       fromRef: { branch: "feat/payment" },
     } as unknown as BbPullRequest;
 
-    vi.mocked(bitbucket.listPullRequests).mockResolvedValue([mergedPr]);
-    vi.mocked(bitbucket.listOpenPullRequests).mockResolvedValue([mergedPr]);
+    vi.mocked(bitbucket.listOpenPullRequests).mockResolvedValue([openPr]);
     vi.mocked(bitbucket.listPullRequestActivities).mockResolvedValue([
       {
         id: 101,
@@ -197,5 +152,63 @@ describe("runPollPrComments", () => {
       create: expect.objectContaining({ cursor: String(now - 1000) }),
       update: expect.objectContaining({ cursor: String(now - 1000) }),
     });
+  });
+
+  it("only asks Bitbucket for open PRs and never reads the activity of a closed one", async () => {
+    const now = Date.now();
+    vi.mocked(bitbucket.allRepos).mockResolvedValue(["EPM/easy_pos"]);
+    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(cursorRow(String(now - 5000)));
+    // A closed PR that slipped into the list must still be ignored.
+    vi.mocked(bitbucket.listOpenPullRequests).mockResolvedValue([
+      { id: 30, state: "MERGED", author: { user: { name: "anhnk_mb" } }, updatedDate: now - 100 } as unknown as BbPullRequest,
+    ]);
+
+    const result = await runPollPrComments();
+
+    expect(result.ok).toBe(true);
+    expect(bitbucket.listPullRequests).not.toHaveBeenCalled();
+    expect(bitbucket.listPullRequestActivities).not.toHaveBeenCalled();
+    expect(notifyPrComment).not.toHaveBeenCalled();
+    expect(result.stats).toMatchObject({ checkedPrs: 0 });
+  });
+
+  it("scans several repos at once, never more than the concurrency limit", async () => {
+    const repos = Array.from({ length: 10 }, (_, i) => `EPM/repo-${i}`);
+    vi.mocked(bitbucket.allRepos).mockResolvedValue(repos);
+    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(null);
+
+    let running = 0;
+    let peak = 0;
+    vi.mocked(bitbucket.listOpenPullRequests).mockImplementation(async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return [];
+    });
+
+    const result = await runPollPrComments();
+
+    expect(result.ok).toBe(true);
+    expect(result.stats).toMatchObject({ checkedRepos: 10 });
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(PR_COMMENT_REPO_CONCURRENCY);
+    expect(prisma.integrationCursor.upsert).toHaveBeenCalledTimes(10);
+  });
+
+  it("keeps scanning the other repos when one repo fails", async () => {
+    vi.mocked(bitbucket.allRepos).mockResolvedValue(["EPM/broken", "EPM/fine-1", "EPM/fine-2"]);
+    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(null);
+    vi.mocked(bitbucket.listOpenPullRequests).mockImplementation(async (repo: string) => {
+      if (repo === "EPM/broken") throw new Error("Connection reset by peer");
+      return [];
+    });
+
+    const result = await runPollPrComments();
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual(["EPM/broken: Connection reset by peer"]);
+    expect(result.stats).toMatchObject({ checkedRepos: 3 });
+    expect(prisma.integrationCursor.upsert).toHaveBeenCalledTimes(2);
   });
 });

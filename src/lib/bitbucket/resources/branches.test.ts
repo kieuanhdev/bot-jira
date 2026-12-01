@@ -240,4 +240,108 @@ describe("Bitbucket Branches Resource", () => {
       expect(wipBranch?.prState).toBe("OPEN");
     });
   });
+  describe("branchStatusIncremental", () => {
+    const known = (overrides: Record<string, unknown> = {}) => ({
+      prId: 7,
+      prState: "MERGED",
+      prTitle: "Old merged PR",
+      prUrl: "http://bb.test/pr/7",
+      prDestinationBranch: "main",
+      prUpdatedAt: new Date(700),
+      merged: true,
+      ...overrides,
+    });
+
+    function transportWith(openPrs: unknown[], getPr?: () => Promise<unknown>) {
+      const request = vi.fn(getPr ?? (async () => null));
+      const fetchPaged = vi.fn(async (_repo: string, path: string) => {
+        if (path === "branches") return [{ name: "main" }, { name: "feature/a" }, { name: "feature/b" }];
+        if (path === "pull-requests?state=OPEN") return openPrs;
+        throw new Error(`unexpected path ${path}`);
+      });
+      return {
+        request,
+        fetchPaged,
+        transport: { request, fetchPaged } as unknown as BitbucketTransport,
+      };
+    }
+
+    it("only asks Bitbucket for open pull requests", async () => {
+      const t = transportWith([]);
+      await createBranchesResource(t.transport).branchStatusIncremental("PROJ/repo", new Map());
+
+      const paths = t.fetchPaged.mock.calls.map((c) => c[1]);
+      expect(paths).toContain("pull-requests?state=OPEN");
+      expect(paths.join()).not.toContain("state=ALL");
+    });
+
+    it("uses the open PR for a branch that has one", async () => {
+      const t = transportWith([
+        { id: 9, title: "Open PR", state: "OPEN", fromRef: { branch: "feature/a" }, toRef: { branch: "main" }, updatedDate: 900 },
+      ]);
+      const status = await createBranchesResource(t.transport).branchStatusIncremental(
+        "PROJ/repo",
+        new Map([["feature/a", known()]])
+      );
+
+      const a = status.find((s) => s.branch.name === "feature/a");
+      expect(a).toMatchObject({ prId: 9, prState: "OPEN", merged: false, prTitle: "Open PR" });
+      expect(t.request).not.toHaveBeenCalled();
+    });
+
+    it("keeps the stored facts of a closed PR without calling Bitbucket for it", async () => {
+      const t = transportWith([]);
+      const status = await createBranchesResource(t.transport).branchStatusIncremental(
+        "PROJ/repo",
+        new Map([["feature/a", known()]])
+      );
+
+      expect(status.find((s) => s.branch.name === "feature/a")).toMatchObject({
+        prId: 7,
+        prState: "MERGED",
+        merged: true,
+        prTitle: "Old merged PR",
+        prUrl: "http://bb.test/pr/7",
+      });
+      expect(t.request).not.toHaveBeenCalled();
+    });
+
+    it("looks up a PR that was open before and is no longer listed", async () => {
+      const t = transportWith([], async () => ({
+        id: 7,
+        title: "Now merged",
+        state: "MERGED",
+        fromRef: { branch: "feature/a" },
+        toRef: { branch: "main" },
+        updatedDate: 800,
+      }));
+      const status = await createBranchesResource(t.transport).branchStatusIncremental(
+        "PROJ/repo",
+        new Map([["feature/a", known({ prState: "OPEN", merged: false })]])
+      );
+
+      expect(t.request).toHaveBeenCalledWith("PROJ/repo", "pull-requests/7", {}, undefined);
+      expect(status.find((s) => s.branch.name === "feature/a")).toMatchObject({ prState: "MERGED", merged: true });
+    });
+
+    it("keeps what it knew when the lookup fails", async () => {
+      const t = transportWith([], async () => {
+        throw new Error("Connection reset by peer");
+      });
+      const status = await createBranchesResource(t.transport).branchStatusIncremental(
+        "PROJ/repo",
+        new Map([["feature/a", known({ prState: "OPEN", merged: false })]])
+      );
+
+      expect(status.find((s) => s.branch.name === "feature/a")).toMatchObject({ prId: 7, prState: "OPEN", merged: false });
+    });
+
+    it("reports no PR for a branch that is not known and has no open PR", async () => {
+      const t = transportWith([]);
+      const status = await createBranchesResource(t.transport).branchStatusIncremental("PROJ/repo", new Map());
+
+      expect(status.map((s) => s.branch.name)).toEqual(["feature/a", "feature/b"]); // base branch filtered
+      expect(status[0]).toMatchObject({ prId: undefined, merged: false });
+    });
+  });
 });

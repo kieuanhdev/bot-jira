@@ -39,6 +39,8 @@ export function buildScheduleDefinitions(pollIntervalMs: number): ScheduleDefini
     { name: "worklog-review-morning", cron: "30 9 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
     { name: "worklog-escalate", cron: "35 9 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 180, retryLimit: 1, retryDelay: 60 } },
     { name: "standardization-scan", cron: "45 8 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 600, retryLimit: 1, retryDelay: 60 } },
+    // 03:10 Vietnam time: delete old webhook events, finished deliveries, activity and stale snapshots.
+    { name: "prune-retention", cron: "10 3 * * *", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 1, retryDelay: 300 } },
   ];
 }
 
