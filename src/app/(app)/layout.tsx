@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getSession, isAdmin } from "@/lib/session";
+import { resolveViolationAccess } from "@/lib/violations/access";
 import { userJiraAuth } from "@/lib/user-creds";
 import { getCurrentUserGate } from "@/lib/user-gate";
 import { Suspense } from "react";
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     redirect("/setup-jira");
   }
 
+  const canViewViolations = (await resolveViolationAccess(session)) !== null;
   const defaultCollapsed = cookieStore.get("sidebar_collapsed")?.value === "true";
 
   return (
@@ -47,6 +49,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </Suspense>
       <AppShell
         isAdmin={isAdmin(session)}
+        canViewViolations={canViewViolations}
         defaultCollapsed={defaultCollapsed}
         session={session}
       >

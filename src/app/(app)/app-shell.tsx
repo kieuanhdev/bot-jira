@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutGrid,
   Trophy,
+  Gavel,
   Rocket,
   GitBranch,
   BarChart3,
@@ -88,6 +89,9 @@ const navGroups: NavGroupDef[] = [
   },
 ];
 
+/** Shown only to admins, leads and project leaders. */
+const violationsNavItem: NavItemDef = { href: "/violations", label: "Án phạt tông môn", icon: Gavel };
+
 const settingsNavItem: NavItemDef = { href: "/settings", label: "Cài đặt", icon: Settings };
 const adminNavItem: NavItemDef = { href: "/admin", label: "Quản trị", icon: ShieldCheck };
 
@@ -101,15 +105,22 @@ function isFullWidthRoute(pathname: string | null) {
 export function AppShell({
   children,
   isAdmin = false,
+  canViewViolations = false,
   defaultCollapsed = false,
   session,
 }: {
   children: React.ReactNode;
   isAdmin?: boolean;
+  canViewViolations?: boolean;
   defaultCollapsed?: boolean;
   session?: AppSession;
 }) {
   const pathname = usePathname();
+  const visibleNavGroups = canViewViolations
+    ? navGroups.map((group) =>
+        group.title === "Phân tích" ? { ...group, items: [...group.items, violationsNavItem] } : group
+      )
+    : navGroups;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
@@ -255,7 +266,7 @@ export function AppShell({
             collapsed ? "p-2 items-center gap-2" : "p-3 gap-3"
           )}
         >
-          {navGroups.map((group, groupIdx) => (
+          {visibleNavGroups.map((group, groupIdx) => (
             <div
               key={group.title}
               className={cn("flex flex-col", collapsed ? "w-full items-center gap-1" : "gap-1")}
@@ -453,7 +464,7 @@ export function AppShell({
         {/* Mobile Menu */}
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen} side="left" title="Menu" className="max-w-xs md:hidden">
           <nav className="flex flex-col gap-3">
-            {navGroups.map((group) => (
+            {visibleNavGroups.map((group) => (
               <div key={group.title} className="flex flex-col gap-1">
                 <div className="px-3 pt-1 pb-1 text-2xs font-semibold uppercase tracking-wider text-muted-foreground select-none">
                   {group.title}

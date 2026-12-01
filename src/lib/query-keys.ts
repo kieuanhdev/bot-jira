@@ -170,6 +170,11 @@ export const leaderboardKeys = {
     project: string = "ALL"
   ) => ["leaderboard", timeframe, year, month, quarter, project] as const,
 };
+export const violationsKeys = {
+  all: ["violations"] as const,
+  list: (range: string) => ["violations", range] as const,
+};
+
 export const branchesKeys = {
   all: ["branches"] as const,
   /** `["branches", <filters>]`. */
