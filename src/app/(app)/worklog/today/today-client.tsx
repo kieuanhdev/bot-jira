@@ -10,6 +10,8 @@ import { formatClock } from "@/lib/worklogs/policy";
 import { needsEvidenceNote } from "@/lib/worklogs/suggest";
 import { parseJiraDuration } from "@/lib/worklogs/schema";
 import type { SuggestionItem, SuggestionsPayload } from "@/lib/worklogs/suggestions";
+import { sequentialStartTimes } from "./lib/started-at";
+import { IssueKeyPicker } from "./issue-key-picker";
 import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
@@ -63,10 +65,6 @@ function dayLabel(key: string): string {
   return `${d}/${m}`;
 }
 
-function startedFor(workDate: string): string {
-  return new Date(`${workDate}T09:00:00+07:00`).toISOString();
-}
-
 function linesFrom(data: SuggestionsPayload): Line[] {
   return data.items.map((item) => ({
     id: safeRandomUUID(),
@@ -112,7 +110,16 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
   });
   const data = query.data;
   const workDate = data?.workDate ?? "";
-  const lines = useMemo(() => (data ? drafts[workDate] ?? linesFrom(data) : []), [data, drafts, workDate]);
+  const lines = useMemo(() => {
+    if (!data) return [];
+    const draft = drafts[workDate];
+    if (!draft) return linesFrom(data);
+    // Edited lines keep the user's input but show the latest server facts (e.g. "đã log") after a refetch.
+    const fresh = new Map(data.items.map((item) => [item.jiraKey, item]));
+    return draft.map((line) =>
+      line.suggestion ? { ...line, suggestion: fresh.get(line.suggestion.jiraKey) ?? line.suggestion } : line
+    );
+  }, [data, drafts, workDate]);
 
   const setLines = (next: Line[]) => setDrafts((prev) => ({ ...prev, [workDate]: next }));
   const update = (id: string, patch: Partial<Line>) =>
@@ -125,22 +132,28 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
   const adjustmentInvalid = selected.some((line) => estimateAdjustmentError(line.adjust) != null);
 
   const submit = useMutation({
-    mutationFn: () =>
-      api<BatchResult>("/api/worklogs/batch", {
+    mutationFn: () => {
+      const startTimes = sequentialStartTimes(
+        workDate,
+        data?.loggedSeconds ?? 0,
+        selected.map((line) => parseJiraDuration(line.timeSpent) ?? 0)
+      );
+      return api<BatchResult>("/api/worklogs/batch", {
         method: "POST",
         body: {
-          lines: selected.map((line) => ({
+          lines: selected.map((line, index) => ({
             jiraKey: line.jiraKey.trim().toUpperCase(),
             timeSpent: line.timeSpent.trim(),
             comment: line.comment.trim(),
-            startedAt: startedFor(workDate),
+            startedAt: startTimes[index],
             idempotencyKey: line.id,
             overtime: line.overtime,
             overtimeReason: line.overtimeReason,
             ...estimateAdjustmentPayload(line.adjust),
           })),
         },
-      }),
+      });
+    },
     onSuccess: async (result) => {
       const failedByKey = new Map(
         result.results.filter((item) => item.status >= 400).map((item) => [item.jiraKey, lineErrorText(item.body)])
@@ -161,7 +174,8 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
           ? { tone: "success", text: `Đã ghi ${selected.length} worklog.` }
           : { tone: "warning", text: `${failedByKey.size} dòng chưa ghi được. Xem lỗi ở từng dòng.` }
       );
-      await queryClient.invalidateQueries({ queryKey: ["worklogs", "today"] });
+      // Refresh every worklog view: this page's logged total, the header pill and the My work timesheet.
+      await queryClient.invalidateQueries({ queryKey: ["worklogs"] });
     },
     onError: (error) => setMessage({ tone: "warning", text: `Không gửi được: ${getErrorMessage(error)}` }),
   });
@@ -454,13 +468,7 @@ function LineCard({
               <span className="min-w-0 truncate text-sm">{item.summary}</span>
             </div>
           ) : (
-            <Input
-              value={line.jiraKey}
-              onChange={(event) => onChange({ jiraKey: event.target.value.toUpperCase() })}
-              placeholder="Mã issue, ví dụ POS-123"
-              className="h-8 w-48 font-mono"
-              aria-label="Mã issue"
-            />
+            <IssueKeyPicker value={line.jiraKey} onChange={(jiraKey) => onChange({ jiraKey })} />
           )}
           {item && item.sourceLabels.length > 0 ? (
             <div className="flex flex-wrap gap-1">

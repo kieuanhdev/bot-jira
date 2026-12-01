@@ -6,16 +6,13 @@
  *
  * Configuration:
  *  - DISCORD_BOT_TOKEN: bot token used to post messages.
- *  - DISCORD_WEBHOOK_SECRET: shared secret for inbound webhook HMAC verification.
  *  - DISCORD_CHANNEL_ID: the channel Team Task Web posts to (outbound default).
  *
- * Outbound uses the bot token to POST rich embeds to the configured channel.
- * Inbound arrives via a webhook endpoint (`/api/webhooks/chat`) that verifies
- * the Discord `X-Discord-Signature` HMAC before trusting the payload.
+ * Delivery is outbound only: the bot token posts rich embeds to the configured
+ * channel or as a DM, and personal webhooks receive the same embeds.
  */
 
-import { createHmac, timingSafeEqual } from "crypto";
-import type { ChatMessagePayload, ChatProvider, InboundMessage } from "./index";
+import type { ChatMessagePayload, ChatProvider } from "./index";
 
 const DISCORD_API = "https://discord.com/api/v10";
 
@@ -61,23 +58,6 @@ export function hasDiscordConfig(): boolean {
 
 export function hasDiscordBotConfig(): boolean {
   return Boolean(process.env.DISCORD_BOT_TOKEN);
-}
-
-/**
- * Verify a Discord webhook signature. Discord signs the raw request body with
- * the shared secret (HMAC-SHA256, hex) and sends it in `X-Discord-Signature`.
- * Returns false when no secret is configured (fail closed) or the signature
- * does not match.
- */
-export function verifyDiscordSignature(rawBody: string, signature: string | undefined): boolean {
-  const secret = process.env.DISCORD_WEBHOOK_SECRET;
-  if (!secret) return false;
-  if (!signature) return false;
-  const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(signature, "utf8");
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
 }
 
 /** Build a plain-text rendering of the payload (fallback for any channel). */
@@ -149,12 +129,10 @@ function toEmbed(payload: ChatMessagePayload) {
   };
 }
 
-async function post(channelId: string, body: Record<string, unknown>, messageId?: string): Promise<string> {
+async function post(channelId: string, body: Record<string, unknown>): Promise<string> {
   await loadConfig();
   if (!cachedToken) throw new Error("Discord not configured (missing DISCORD_BOT_TOKEN)");
-  const url = messageId
-    ? `${DISCORD_API}/channels/${channelId}/messages/${messageId}`
-    : `${DISCORD_API}/channels/${channelId}/messages`;
+  const url = `${DISCORD_API}/channels/${channelId}/messages`;
   const res = await fetchImpl(url, {
     signal: AbortSignal.timeout(15000),
     method: "POST",
@@ -242,29 +220,5 @@ export const discordProvider: ChatProvider = {
     if (!target) throw new Error("Discord channel not configured (DISCORD_CHANNEL_ID)");
     return post(target, toEmbed(payload));
   },
-  async reply(channelId, externalMessageId, payload) {
-    await loadConfig();
-    const target = channelId || cachedChannelId || "";
-    if (!target) throw new Error("Discord channel not configured (DISCORD_CHANNEL_ID)");
-    return post(target, toEmbed(payload), externalMessageId);
-  },
 };
 
-/** Normalize a raw Discord webhook payload into the vendor-neutral shape. */
-export function normalizeDiscordInbound(json: unknown): InboundMessage | null {
-  const j = json as {
-    id?: string;
-    author?: { id?: string; username?: string };
-    channel_id?: string;
-    content?: string;
-  };
-  if (!j?.author?.id || typeof j.content !== "string") return null;
-  return {
-    provider: "discord",
-    externalMessageId: String(j.id ?? ""),
-    externalAuthorId: String(j.author.id),
-    authorName: j.author.username,
-    text: j.content.trim(),
-    channelId: j.channel_id,
-  };
-}

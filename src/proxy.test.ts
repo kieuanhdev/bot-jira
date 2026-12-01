@@ -75,11 +75,10 @@ describe("isMutatingApiRequest", () => {
     expect(isMutatingApiRequest("POST", "/login")).toBe(false);
   });
 
-  it("returns false for excluded /api paths (webhooks, auth, chat)", () => {
+  it("returns false for excluded /api paths (webhooks, auth)", () => {
     expect(isMutatingApiRequest("POST", "/api/webhooks/jira")).toBe(false);
     expect(isMutatingApiRequest("POST", "/api/webhooks/bitbucket")).toBe(false);
     expect(isMutatingApiRequest("POST", "/api/auth/signin")).toBe(false);
-    expect(isMutatingApiRequest("POST", "/api/chat/identity/link")).toBe(false);
   });
 });
 

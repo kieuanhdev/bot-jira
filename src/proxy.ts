@@ -70,9 +70,7 @@ export function isMutatingApiRequest(method: string, pathname: string): boolean 
     pathname === "/api/webhooks" ||
     pathname.startsWith("/api/webhooks/") ||
     pathname === "/api/auth" ||
-    pathname.startsWith("/api/auth/") ||
-    pathname === "/api/chat" ||
-    pathname.startsWith("/api/chat/")
+    pathname.startsWith("/api/auth/")
   ) {
     return false;
   }

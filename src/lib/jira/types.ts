@@ -189,6 +189,14 @@ export type JiraPermission = {
   havePermission: boolean;
 };
 
+/** One entry of Jira DC `GET /rest/pat/latest/tokens`. `expiringAt` is missing for tokens that never expire. */
+export type JiraPersonalAccessToken = {
+  id: number | string;
+  name?: string;
+  createdAt?: string;
+  expiringAt?: string;
+};
+
 export type JiraMyPermissions = {
   permissions: Record<string, JiraPermission>;
 };

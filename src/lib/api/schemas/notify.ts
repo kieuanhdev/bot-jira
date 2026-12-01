@@ -19,6 +19,4 @@ export const NotifyPreferencesBodySchema = z.object({
   broadcastEnabled: z.boolean().optional(),
   pushEnabled: z.boolean().optional(),
   pushDisabledTypes: z.array(z.string()).optional(),
-  deliveryMode: z.enum(["digest", "instant"]).optional(),
-  digestHour: z.number().finite().optional(),
 });

@@ -93,6 +93,7 @@ describe("Jira HTTP transport", () => {
         "getDeletedWorklogs",
         "getUpdatedWorklogs",
         "getWorklogs",
+        "listPersonalAccessTokens",
         "listWorklogsByIds",
         "me",
         "releaseVersion",

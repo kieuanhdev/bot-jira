@@ -4,11 +4,10 @@
  * The domain layer only depends on `ChatProvider` and `ChatPayload`; it never
  * talks to a specific vendor. A concrete adapter (see `./discord.ts`) is
  * selected at runtime by `env.chatProvider`. Adding Slack or Teams later means
- * implementing this interface, not touching command/notification logic.
+ * implementing this interface, not touching notification logic.
  *
- * Identity rule (ADR-005): a chat account must be explicitly linked to a Team
- * Task Web user. Commands run with that user's role and Jira credential; the
- * chat token is never a Jira identity. Unlinked authors cannot mutate.
+ * Chat is outbound only: alerts and personal notifications. There are no
+ * inbound chat commands.
  */
 
 export type ChatProviderName = "discord" | "slack" | "teams";
@@ -32,27 +31,10 @@ export type ChatMessagePayload = {
   footer?: string;
 };
 
-/** An inbound chat message, normalized from any vendor. */
-export type InboundMessage = {
-  provider: ChatProviderName;
-  /** The platform's stable message id (for reply/audit correlation). */
-  externalMessageId: string;
-  /** The platform's stable author id. */
-  externalAuthorId: string;
-  /** Best-effort human display name of the author. */
-  authorName?: string;
-  /** The raw text content, whitespace-trimmed. */
-  text: string;
-  /** Channel/thread id the message arrived in, when the vendor exposes one. */
-  channelId?: string;
-};
-
 export type ChatProvider = {
   readonly name: ChatProviderName;
   /** Send a rendered message to a channel and return the new message id. */
   send(channelId: string, payload: ChatMessagePayload): Promise<string>;
-  /** Reply to a specific message (used for preview/confirm round-trips). */
-  reply(channelId: string, externalMessageId: string, payload: ChatMessagePayload): Promise<string>;
 };
 
 /**

@@ -38,8 +38,11 @@ export async function saveDiscordIntegration(args: {
   const encryptedWebhook = args.destinationType === "webhook" ? encrypt(webhookUrl!) : null;
   return prisma.$transaction(async (tx) => {
     if (args.destinationType === "user_id" && discordUserId) {
-      const owner = await tx.chatIdentity.findUnique({ where: { externalId: discordUserId } });
-      if (owner && owner.userId !== args.userId) {
+      const owner = await tx.discordIntegration.findFirst({
+        where: { discordUserId, userId: { not: args.userId } },
+        select: { userId: true },
+      });
+      if (owner) {
         throw new Error("This Discord User ID is already linked to another account");
       }
     }
@@ -59,19 +62,6 @@ export async function saveDiscordIntegration(args: {
       },
     });
 
-    // A user-ID destination also links the identity used by inbound commands.
-    if (args.destinationType === "user_id" && discordUserId) {
-      await tx.chatIdentity.upsert({
-        where: { provider_userId: { provider: "discord", userId: args.userId } },
-        create: {
-          provider: "discord",
-          externalId: discordUserId,
-          userId: args.userId,
-          linkedById: args.userId,
-        },
-        update: { externalId: discordUserId },
-      });
-    }
     return integration;
   });
 }
