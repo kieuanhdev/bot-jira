@@ -4,6 +4,7 @@ import { jiraUsernameAliases, userJiraUsername } from "@/lib/user-creds";
 import type { GetLeaderboardOptions, LeaderboardResponse } from "./contracts";
 import { computePeriodBounds } from "./period";
 import { calculateLeaderboard } from "./calculator";
+import { buildLeaderboardIssueWhere } from "./issue-query";
 
 export type { GetLeaderboardOptions };
 
@@ -62,13 +63,10 @@ export async function getLeaderboardData(
       role: u.role,
     }));
 
-  // 4. Query all issues in scope with points
+  // 4. Query the issues in scope that count for this period. No row cap: a cap
+  // would silently drop points once the scope has more rows than the cap.
   const issues = await prisma.issueCache.findMany({
-    where: {
-      deletedAt: null,
-      projectKey: { in: projectsInScope },
-      points: { not: null },
-    },
+    where: buildLeaderboardIssueWhere(period, projectsInScope),
     select: {
       jiraKey: true,
       summary: true,
@@ -83,8 +81,6 @@ export async function getLeaderboardData(
       projectKey: true,
       completedAt: true,
     },
-    orderBy: { updatedAt: "desc" },
-    take: 5000,
   });
 
   // 5. Delegate calculation to pure calculator

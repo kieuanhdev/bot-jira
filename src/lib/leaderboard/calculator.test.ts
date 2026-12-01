@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   generateCheerMessage,
   resolveCompletionDate,
@@ -157,7 +157,17 @@ describe("Leaderboard Calculator", () => {
   });
 
   describe("calculateLeaderboard", () => {
-    const period = computePeriodBounds("month", 2026, 10);
+    // The fixtures are October 2026 data and "current period" depends on the clock, so pin it.
+    let period: ReturnType<typeof computePeriodBounds>;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-10-20T05:00:00Z"));
+      // isCurrentPeriod is read from the clock, so build the period after pinning it.
+      period = computePeriodBounds("month", 2026, 10);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
     const dbUsers: LeaderboardDbUser[] = [
       {
