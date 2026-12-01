@@ -1,11 +1,6 @@
 import type { JiraWorklog } from "@/lib/jira/types";
 import { mapJiraWorklog, type MappedWorklog } from "./map";
-import {
-  chunkIds,
-  collectChanges,
-  initialSince,
-  type WorklogChangePage,
-} from "./sync-plan";
+import { chunkIds, initialSince, type WorklogChangePage } from "./sync-plan";
 
 export type RemoteWorklog = JiraWorklog & {
   issueId?: string;
@@ -16,86 +11,118 @@ export type WorklogSyncTransport = {
   updatedSince(since: number): Promise<WorklogChangePage>;
   deletedSince(since: number): Promise<WorklogChangePage>;
   list(ids: number[]): Promise<RemoteWorklog[]>;
+  /** Issue id -> issue key. Ids Jira cannot return (deleted, no permission) are left out. */
   resolveKeys(issueIds: string[]): Promise<Record<string, string>>;
 };
 
-export type WorklogSyncPull = {
-  upserts: MappedWorklog[];
-  deletedIds: string[];
-  cursor: string;
-  pages: number;
+export type WorklogFeed = "updated" | "deleted";
+
+export type WorklogSyncSink = {
+  saveUpserts(rows: MappedWorklog[]): Promise<void>;
+  saveDeleted(ids: string[]): Promise<number>;
+  saveCursor(feed: WorklogFeed, cursor: number): Promise<void>;
 };
 
-const MAX_PAGES = 20;
+export type WorklogSyncResult = {
+  upserted: number;
+  deleted: number;
+  pages: number;
+  /** False when the time budget or page cap ran out; the next run resumes from the saved cursors. */
+  caughtUp: boolean;
+};
 
-async function readPages(
-  read: (since: number) => Promise<WorklogChangePage>,
-  since: number
-): Promise<WorklogChangePage[]> {
-  const pages: WorklogChangePage[] = [];
-  let cursor = since;
-  for (let i = 0; i < MAX_PAGES; i++) {
-    const page = await read(cursor);
-    pages.push(page);
-    cursor = page.until;
-    if (page.lastPage) break;
-  }
-  return pages;
-}
+export const MAX_PAGES_PER_RUN = 50;
+/** Stop starting new pages after this long, well inside the job's 300 s expiry. */
+export const DEFAULT_TIME_BUDGET_MS = 200_000;
 
-export async function pullWorklogChanges(input: {
+/**
+ * Walk Jira's deleted and updated worklog feeds page by page. Each page is
+ * written and its cursor saved before the next one is read, so a run that
+ * stops early (time budget, page cap, crash) keeps everything done so far and
+ * the next run continues from there instead of restarting the backfill.
+ */
+export async function syncWorklogFeeds(input: {
   transport: WorklogSyncTransport;
-  storedCursor: string | null;
+  sink: WorklogSyncSink;
+  cursors: { updated: string | null; deleted: string | null };
   now?: Date;
   knownProjectKeys?: Set<string>;
   userIdByAuthor?: Map<string, string>;
-}): Promise<WorklogSyncPull> {
+  timeBudgetMs?: number;
+  clock?: () => number;
+}): Promise<WorklogSyncResult> {
   const now = input.now ?? new Date();
-  const since = initialSince(now, input.storedCursor);
-  const updatedPages = await readPages((cursor) => input.transport.updatedSince(cursor), since);
-  const deletedPages = await readPages((cursor) => input.transport.deletedSince(cursor), since);
-  const updated = collectChanges(updatedPages);
-  const deleted = collectChanges(deletedPages);
-  const chunks = chunkIds(updated.ids);
+  const clock = input.clock ?? Date.now;
+  const deadline = clock() + (input.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
+  const result: WorklogSyncResult = { upserted: 0, deleted: 0, pages: 0, caughtUp: true };
+  const outOfBudget = () => result.pages >= MAX_PAGES_PER_RUN || clock() >= deadline;
+
+  // Deletions are cheap (ids only), so they go first and never starve behind a long backfill.
+  let cursor = initialSince(now, input.cursors.deleted ?? input.cursors.updated);
+  for (;;) {
+    if (outOfBudget()) {
+      result.caughtUp = false;
+      return result;
+    }
+    const page = await input.transport.deletedSince(cursor);
+    result.pages += 1;
+    result.deleted += await input.sink.saveDeleted(page.values.map((value) => String(value.worklogId)));
+    cursor = page.until;
+    await input.sink.saveCursor("deleted", cursor);
+    if (page.lastPage) break;
+  }
+
+  cursor = initialSince(now, input.cursors.updated);
+  for (;;) {
+    if (outOfBudget()) {
+      result.caughtUp = false;
+      return result;
+    }
+    const page = await input.transport.updatedSince(cursor);
+    result.pages += 1;
+    const rows = await loadPage(page, input);
+    if (rows.length > 0) await input.sink.saveUpserts(rows);
+    result.upserted += rows.length;
+    cursor = page.until;
+    await input.sink.saveCursor("updated", cursor);
+    if (page.lastPage) break;
+  }
+  return result;
+}
+
+async function loadPage(
+  page: WorklogChangePage,
+  input: {
+    transport: WorklogSyncTransport;
+    knownProjectKeys?: Set<string>;
+    userIdByAuthor?: Map<string, string>;
+  }
+): Promise<MappedWorklog[]> {
   const remote: RemoteWorklog[] = [];
-  for (const ids of chunks) {
-    if (ids.length === 0) continue;
-    remote.push(...(await input.transport.list(ids)));
+  for (const ids of chunkIds(page.values.map((value) => value.worklogId))) {
+    if (ids.length > 0) remote.push(...(await input.transport.list(ids)));
   }
 
   const missingIds = [
-    ...new Set(
-      remote
-        .filter((item) => !item.issueKey && item.issueId)
-        .map((item) => String(item.issueId))
-    ),
+    ...new Set(remote.filter((item) => !item.issueKey && item.issueId).map((item) => String(item.issueId))),
   ];
   const keys = missingIds.length > 0 ? await input.transport.resolveKeys(missingIds) : {};
-  const upserts: MappedWorklog[] = [];
+
+  const rows: MappedWorklog[] = [];
   for (const item of remote) {
     const jiraKey = item.issueKey || (item.issueId ? keys[String(item.issueId)] : "") || "";
     const mapped = mapJiraWorklog(item, {
       jiraKey,
-      userId: input.userIdByAuthor?.get(
-        item.author?.name || item.author?.key || ""
-      ) ?? null,
+      userId: input.userIdByAuthor?.get(item.author?.name || item.author?.key || "") ?? null,
       source: "sync",
     });
     if (!mapped) continue;
     if (input.knownProjectKeys && input.knownProjectKeys.size > 0 && !input.knownProjectKeys.has(mapped.projectKey)) {
       continue;
     }
-    upserts.push(mapped);
+    rows.push(mapped);
   }
-
-  // Advance only as far as both feeds were fully read; the slower feed resumes from here next run.
-  const cursor = Math.min(updated.cursor ?? since, deleted.cursor ?? since);
-  return {
-    upserts,
-    deletedIds: deleted.ids.map(String),
-    cursor: String(cursor),
-    pages: updatedPages.length + deletedPages.length,
-  };
+  return rows;
 }
 
 export function isForbiddenStatus(status: number | null | undefined): boolean {

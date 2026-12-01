@@ -7,6 +7,7 @@ import { formatClock, getDailyTotals } from "@/lib/worklogs/daily";
 import { dayTargets } from "@/lib/worklogs/policy";
 import { buildLeadDigest, shouldEscalateMissingLogs, shouldSendWorklogReminder } from "@/lib/worklogs/reminders";
 import { notifyUser } from "@/lib/notify";
+import { loadProjectTeams, type TeamMember } from "@/lib/worklogs/team";
 import type { WorkerLog } from "../guard";
 
 function inWindow(now: Date, fromHour: number, toHour: number): boolean {
@@ -128,20 +129,19 @@ export async function runWorklogReviewMorning(now = new Date(), options: Reminde
     byProject.set(leader.projectKey, [...(byProject.get(leader.projectKey) ?? []), leader.userId]);
   }
   let digests = 0;
+  // Teams are inferred (leaders + board members + current assignees); ProjectMember alone only holds leaders.
+  const teams = byProject.size > 0 ? await loadProjectTeams([...byProject.keys()]) : [];
   for (const [projectKey, leaderIds] of byProject) {
-    const members = await prisma.projectMember.findMany({
-      where: { projectKey },
-      select: { user: { select: { id: true, displayName: true, jiraUsername: true } } },
-    });
-    const minimumFor = await minimumsByDate(members.map((member) => member.user.id), [previous]);
+    const members = teams.filter((member) => member.projectKey === projectKey);
+    const minimumFor = await minimumsByDate(members.map((member) => member.userId), [previous]);
     const rows = [];
     for (const member of members) {
-      const min = minimumFor(member.user.id, previous);
+      const min = minimumFor(member.userId, previous);
       if (min === null) continue; // full-day leave: nothing owed
-      const totals = await getDailyTotals(member.user.id, previous, previous);
+      const totals = await getDailyTotals(member.userId, previous, previous);
       const logged = totals[0]?.seconds ?? 0;
       rows.push({
-        name: member.user.displayName,
+        name: member.name,
         loggedSeconds: logged,
         minSeconds: min,
         status: logged <= 0 ? "missing" as const : logged < min ? "under" as const : "ok" as const,
@@ -195,6 +195,8 @@ export async function runWorklogEscalate(now = new Date(), options: ReminderRunO
   const before = previousWorkingDay(previous, calendar);
   let escalated = 0;
   const users = await reminderUsers();
+  // userId -> leaders of every project the user works in (inferred teams, see loadProjectTeams).
+  const leadersOf = buildLeadersByUser(await loadProjectTeams(null));
   const minimumFor = await minimumsByDate(users.map((user) => user.id), [before, previous]);
   for (const user of users) {
     const totals = await getDailyTotals(user.id, before, previous);
@@ -211,18 +213,7 @@ export async function runWorklogEscalate(now = new Date(), options: ReminderRunO
       create: { userId: user.id, workDate: previous, kind: "consecutive", detail: `${before},${previous}` },
       update: { detail: `${before},${previous}` },
     });
-    const memberships = await prisma.projectMember.findMany({
-      where: { userId: user.id },
-      select: { projectKey: true },
-    });
-    const leaders = memberships.length
-      ? await prisma.projectMember.findMany({
-          where: { projectKey: { in: memberships.map((row) => row.projectKey) }, role: "leader" },
-          select: { userId: true },
-        })
-      : [];
-    // Every leader of every project the user is in, once each, never the user themself.
-    const targets = [...new Set(leaders.map((leader) => leader.userId))].filter((id) => id !== user.id);
+    const targets = [...(leadersOf.get(user.id) ?? [])];
     for (const leaderId of targets) {
       await notifyUser(leaderId, {
         type: "worklog",
@@ -236,4 +227,23 @@ export async function runWorklogEscalate(now = new Date(), options: ReminderRunO
     escalated += 1;
   }
   return { ok: true, stats: { escalated } };
+}
+
+/** For each user, the leaders of every project they belong to, excluding themself. */
+export function buildLeadersByUser(team: TeamMember[]): Map<string, Set<string>> {
+  const leadersByProject = new Map<string, string[]>();
+  for (const member of team) {
+    if (member.role === "leader") {
+      leadersByProject.set(member.projectKey, [...(leadersByProject.get(member.projectKey) ?? []), member.userId]);
+    }
+  }
+  const result = new Map<string, Set<string>>();
+  for (const member of team) {
+    const set = result.get(member.userId) ?? new Set<string>();
+    for (const leaderId of leadersByProject.get(member.projectKey) ?? []) {
+      if (leaderId !== member.userId) set.add(leaderId);
+    }
+    result.set(member.userId, set);
+  }
+  return result;
 }
