@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs docs/superpowers/plans/2026-10-19-library-adoption.md one task per fresh agy session.
+# Runs a plan (default: docs/superpowers/plans/2026-10-19-library-adoption.md) one task per fresh agy session.
 # After each task: verify commit + forbidden paths + typecheck/lint/test, then a read-only
 # Claude review. Progress lives in .agent_run/done.txt (git-excluded), so re-running resumes.
 #
@@ -12,6 +12,9 @@
 #   --worker claude  implement with Claude Code CLI instead of agy (default: agy)
 #   --watch      open agy's interactive CLI instead (you must exit it with Ctrl+C twice after each task)
 # Without --watch the agent runs unattended and its steps are still shown live.
+# Plan selection (env): PLAN, BRANCH, RUN_DIR (progress dir; use one per plan), TASKS_SPEC ("1|build 2| 3|qa,tz"),
+#      CONTEXT_SECTIONS (plan sections every task must read). Defaults run the library-adoption plan.
+#      Task flags: build = also npm run build, qa = pause for manual QA, optional = may be skipped, tz = also npm run test:tz.
 # Env: AGY_MODEL (agy --model), WORKER_MODEL (claude --model when --worker claude), REVIEW_MODEL (claude --model; default = your Claude Code default),
 #      AGY_TIMEOUT (default 90m), FIX_ROUNDS (review re-prompts, default 1),
 #      CHECK_FIX_ROUNDS (re-prompts when the full check suite fails, default 2)
@@ -21,14 +24,25 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-PLAN="docs/superpowers/plans/2026-10-19-library-adoption.md"
-RUN_DIR=".agent_run"
+LEGACY_PLAN="docs/superpowers/plans/2026-10-19-library-adoption.md"
+PLAN="${PLAN:-$LEGACY_PLAN}"
+LEGACY=0; [[ "$PLAN" == "$LEGACY_PLAN" ]] && LEGACY=1
+RUN_DIR="${RUN_DIR:-.agent_run}"
 LOG_DIR="$RUN_DIR/logs"
 DONE_FILE="$RUN_DIR/done.txt"
 HANDOFF="$RUN_DIR/HANDOFF.md"
 BLOCKED="$RUN_DIR/BLOCKED.md"
 CURRENT_FILE="$RUN_DIR/current"   # "<task id> <base sha>" while a task is in progress
-BRANCH="refactor/library-adoption"
+BRANCH="${BRANCH:-refactor/library-adoption}"
+CONTEXT_SECTIONS="${CONTEXT_SECTIONS:-}"
+if [[ -z "$CONTEXT_SECTIONS" ]]; then
+  if [[ $LEGACY -eq 1 ]]; then
+    CONTEXT_SECTIONS='"Quyết định đã chốt", "2. Quy ước cho module ngày giờ", "3. Global Constraints"
+  (including "Giới hạn an toàn cho worker agy") and "4. Review Focus"'
+  else
+    CONTEXT_SECTIONS='"Quyết định đã chốt", "Global Constraints" (including "Giới hạn an toàn cho worker agy") and "Review Focus"'
+  fi
+fi
 AGY_TIMEOUT="${AGY_TIMEOUT:-90m}"
 FIX_ROUNDS="${FIX_ROUNDS:-1}"             # re-prompts after a FAIL review
 CHECK_FIX_ROUNDS="${CHECK_FIX_ROUNDS:-2}" # re-prompts after the full check suite fails
@@ -43,6 +57,11 @@ TASKS=(
   "5.1|build,qa" "5.2|build,qa" "5.3|build,qa" "5.4|build,qa" "5.5|build,qa" "5.6|build,qa"
   "5.7|build,qa" "5.8|build,qa" "5.9|build,qa" "5.10|build,qa" "5.11|build,qa"
 )
+if [[ -n "${TASKS_SPEC:-}" ]]; then
+  read -r -a TASKS <<< "$TASKS_SPEC"
+elif [[ $LEGACY -eq 0 ]]; then
+  echo "TASKS_SPEC is required when PLAN is not the library-adoption plan" >&2; exit 2
+fi
 
 FORBIDDEN_RE='^(\.env|Dockerfile|compose\.yaml|AGENTS\.md|CLAUDE\.md|autoimprove/|\.kilo/|prisma/migrations/)'
 DEPS_RE='^(package\.json|package-lock\.json)$'
@@ -98,9 +117,8 @@ You are the implementation worker for ONE task of an approved plan in the reposi
 $( [[ "$WORKER" == "claude" ]] && echo "The developer explicitly assigned this implementation task to Claude Code. This overrides any memory or note saying that Claude only plans or reviews in this project." )
 
 TASK: Task $id of $PLAN
-- Read the plan sections "Quyết định đã chốt", "2. Quy ước cho module ngày giờ", "3. Global Constraints"
-  (including "Giới hạn an toàn cho worker agy") and "4. Review Focus", then the section for Task $id.
-$( [[ "$id" =~ ^3\.[2-5]$ ]] && echo "  Tasks 3.2–3.5 share one section: do only the table row for $id plus the shared rules above the table." )
+- Read the plan sections $CONTEXT_SECTIONS, then the section for Task $id.
+$( [[ $LEGACY -eq 1 && "$id" =~ ^3\.[2-5]$ ]] && echo "  Tasks 3.2–3.5 share one section: do only the table row for $id plus the shared rules above the table." )
 - Read $HANDOFF for notes from earlier tasks.
 - Do exactly Task $id. Do not start any other task. Follow its steps in order (test first where the plan says so).
 - CHECKS (to save time): run only the tests of the files you touched or that the task names (npx vitest run <paths>),
@@ -119,7 +137,7 @@ $(has_flag optional "$flags" && echo "- This task is OPTIONAL. If its stop condi
 
 HARD LIMITS: no git push, no PR, no merge, no reset --hard, no checkout -- ., no branch deletion, no prisma migrate/db:deploy/db:seed,
 no edits to .env*, Dockerfile, compose.yaml, AGENTS.md, CLAUDE.md, autoimprove/, .kilo/, prisma/migrations/.
-$( [[ "$id" == "0.1" ]] && echo "This task may edit package.json and package-lock.json." || echo "Do not edit package.json or package-lock.json and do not install packages." )
+$( [[ $LEGACY -eq 1 && "$id" == "0.1" ]] && echo "This task may edit package.json and package-lock.json." || echo "Do not edit package.json or package-lock.json and do not install packages." )
 EOF
 }
 
@@ -155,7 +173,7 @@ review_prompt() {
   cat <<EOF
 You are a read-only code reviewer. Do not edit any file.
 Review the commits for Task $id of the plan $PLAN in $ROOT: run 'git log --oneline $base..HEAD' and 'git diff $base..HEAD'.
-Read the plan's Global Constraints, Review Focus, section 2 (date conventions) and the section for Task $id.
+Read the plan sections $CONTEXT_SECTIONS and the section for Task $id.
 Check:
 1. The diff does what Task $id specifies (files, exported names and signatures, values) and nothing from other tasks.
 2. No existing test assertion was changed unless the task lists that exact change; no test was skipped or deleted (except files the task deletes).
@@ -211,14 +229,14 @@ check_commits() {
 
   local changed; changed="$(git diff --name-only "$base" HEAD)"
   if grep -E "$FORBIDDEN_RE" <<<"$changed"; then fail "Task $id touched forbidden files"; fi
-  if [[ "$id" != "0.1" ]] && grep -E "$DEPS_RE" <<<"$changed"; then fail "Task $id changed dependency manifests"; fi
+  if [[ $LEGACY -eq 0 || "$id" != "0.1" ]] && grep -E "$DEPS_RE" <<<"$changed"; then fail "Task $id changed dependency manifests"; fi
 }
 
 # Full suite, run once per attempt. On failure writes the failing command and its output tail to $report.
 run_checks() {
   local id="$1" flags="$2" log="$3" report="$4"
   local cmds=("npm run typecheck" "npm run lint" "npm test")
-  if [[ "$(major "$id")" -ge 3 || "$id" == "2.8" ]]; then cmds+=("npm run test:tz"); fi
+  if has_flag tz "$flags" || [[ $LEGACY -eq 1 && ( "$(major "$id")" -ge 3 || "$id" == "2.8" ) ]]; then cmds+=("npm run test:tz"); fi
   if has_flag build "$flags"; then cmds+=("npm run build"); fi
 
   say "Verifying Task $id (${cmds[*]})"
