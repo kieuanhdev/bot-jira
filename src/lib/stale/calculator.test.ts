@@ -80,6 +80,19 @@ describe("computeStaleInsights", () => {
     expect(result.myWork.standardization.tasks).toEqual([]);
   });
 
+  it("passes the AI-suggested points to standardization tasks", () => {
+    const result = computeStaleInsights(
+      [
+        createMockIssue({ jiraKey: "TEST-1", points: null, originalEstimateSeconds: null, aiPoints: 5 }),
+        createMockIssue({ jiraKey: "TEST-2", points: null, originalEstimateSeconds: null }),
+      ],
+      { allowedProjects: ["TEST"], params: DEFAULT_PARAMS, myUsername: "alice", myAliases: ["alice"], now: refDate }
+    );
+    const byKey = new Map(result.myWork.standardization.tasks.map((task) => [task.jiraKey, task.aiPoints]));
+    expect(byKey.get("TEST-1")).toBe(5);
+    expect(byKey.get("TEST-2")).toBeNull();
+  });
+
   it("calculates WIP tasks and per-assignee WIP breakdown", () => {
     const issues: StaleIssueRecord[] = [
       createMockIssue({ jiraKey: "TEST-1", status: "In Progress", assigneeJira: "alice" }),

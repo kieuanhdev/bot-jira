@@ -159,6 +159,8 @@ export function draftDescription(activity: SuggestionActivity): string {
  * task with other activity. Tasks already logged or shared sprint issues get 0.
  */
 export function activityWeight(activity: SuggestionActivity): number {
+  // Already logged on this day: the user has accounted for it, so do not pre-tick it again.
+  if (activity.sources.includes("logged")) return 0;
   const commits = activity.commits.filter((commit) => !isMergeMessage(commit.message));
   if (commits.length > 0) {
     const times = commits.map((commit) => commit.at.getTime());

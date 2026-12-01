@@ -97,7 +97,7 @@ export function StdTaskRow({
                     {estimationLabel}
                   </Badge>
                   {estimationLabel !== "Thiếu Estimate" && (
-                    <QuickPointsEditor jiraKey={task.jiraKey} />
+                    <QuickPointsEditor jiraKey={task.jiraKey} aiPoints={task.aiPoints} />
                   )}
                 </div>
               ) : (

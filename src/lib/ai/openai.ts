@@ -43,7 +43,7 @@ export class OpenAIProvider implements LLMProvider {
    */
   private jsonMode = env.aiJsonMode;
 
-  async generate(prompt: string, timeoutMs = 25_000): Promise<string> {
+  async generate(prompt: string, timeoutMs = env.aiTimeoutMs || 25_000): Promise<string> {
     if (!hasOpenAiConfig()) {
       throw new AiProviderError("OpenAI not configured", {
         provider: this.name,
@@ -91,8 +91,8 @@ export class OpenAIProvider implements LLMProvider {
         body: JSON.stringify({
           model: env.openaiModel,
           stream: false,
-          temperature: 0.2,
-          max_tokens: 1536,
+          temperature: env.aiTemperature,
+          max_tokens: env.aiMaxTokens,
           ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
           messages: [
             { role: "system", content: JSON_SYSTEM_PROMPT },
@@ -121,7 +121,7 @@ export class OpenAIProvider implements LLMProvider {
 
   async estimate(input: AiScoreInput) {
     try {
-      // Limit to 2 retries × 25s = max ~50s, safely under Cloudflare's 100s timeout.
+      // 2 tries × 25s (or AI_TIMEOUT_MS) = ~50s, under Cloudflare's 100s timeout.
       return await withJsonRetry(
         () => this.generate(buildScorePrompt(input)),
         parseAiScore,

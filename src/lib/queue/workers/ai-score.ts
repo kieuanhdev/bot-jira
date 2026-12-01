@@ -3,10 +3,10 @@ import { aiProvider, AI_PROMPT_VERSION } from "@/lib/ai";
 import { AiUnavailableError } from "@/lib/ai/provider";
 import { buildEstimateInput } from "@/lib/ai/estimation-input";
 import { clearAiFailure, notWaitingAfterAiFailure, recordAiFailure } from "@/lib/ai/failures";
+import { mapWithConcurrency } from "@/lib/async/concurrency";
+import { aiJobLimits } from "@/lib/ai/job-limits";
 import { guard, hasLLMConfig, env } from "../guard";
 import type { WorkerLog } from "../guard";
-
-const BATCH = 5;
 
 export async function runAiScore(now = new Date()): Promise<WorkerLog> {
   if (!env.aiAutoScore) return guard(true, "AI auto-score disabled (AI_AUTO_SCORE=false)");
@@ -15,6 +15,7 @@ export async function runAiScore(now = new Date()): Promise<WorkerLog> {
   const { loadSyncPolicy } = await import("@/lib/jira/sync-features");
   const policy = await loadSyncPolicy();
   const disabledProjects = policy.disabledKeys("aiScore");
+  const { batchSize, concurrency } = aiJobLimits();
 
   // Issues that have no AI estimate yet, no story points set (already pointed
   // tasks need no estimate; users can still request one manually), and are not in Done.
@@ -27,12 +28,12 @@ export async function runAiScore(now = new Date()): Promise<WorkerLog> {
       ...(disabledProjects.length > 0 ? { NOT: { projectKey: { in: disabledProjects } } } : {}),
     },
     orderBy: { updatedAt: "desc" },
-    take: BATCH,
+    take: batchSize,
   });
 
   let scored = 0;
   const errors: string[] = [];
-  for (const issue of candidates) {
+  await mapWithConcurrency(candidates, concurrency, async (issue) => {
     try {
       const input = await buildEstimateInput({
         key: issue.jiraKey,
@@ -81,6 +82,6 @@ export async function runAiScore(now = new Date()): Promise<WorkerLog> {
         errors.push(`${issue.jiraKey}: ${(e as Error).message}`);
       }
     }
-  }
+  });
   return { ok: true, stats: { scored, candidates: candidates.length }, errors };
 }

@@ -5,11 +5,11 @@ import { clearAiFailure, notWaitingAfterAiFailure, recordAiFailure } from "@/lib
 import { AREA_LABELS, buildTypeCheckPrompt, isTypeMismatch, parseTypeCheck, type TypeCheckOutput } from "@/lib/ai/type-check";
 import { fetchIssueCommits } from "@/lib/worklogs/commits";
 import { notifyUser } from "@/lib/notify";
+import { mapWithConcurrency } from "@/lib/async/concurrency";
+import { aiJobLimits } from "@/lib/ai/job-limits";
 import { guard, hasLLMConfig, env } from "../guard";
 import type { WorkerLog } from "../guard";
 
-/** Small on purpose: every task is one LLM call. */
-const BATCH = 5;
 /** Only recently finished tasks are checked; older ones are history. */
 const WINDOW_DAYS = 7;
 
@@ -32,6 +32,7 @@ export async function runAiTypeCheck(now = new Date()): Promise<WorkerLog> {
 
   const { loadSyncPolicy } = await import("@/lib/jira/sync-features");
   const disabledProjects = (await loadSyncPolicy()).disabledKeys("aiScore");
+  const { batchSize, concurrency } = aiJobLimits();
   const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
 
   const candidates = await prisma.issueCache.findMany({
@@ -58,13 +59,13 @@ export async function runAiTypeCheck(now = new Date()): Promise<WorkerLog> {
       },
     },
     orderBy: { completedAt: "desc" },
-    take: BATCH,
+    take: batchSize,
   });
 
   let checked = 0;
   let mismatches = 0;
   const errors: string[] = [];
-  for (const issue of candidates) {
+  await mapWithConcurrency(candidates, concurrency, async (issue) => {
     try {
       const pullRequests = issue.branchLinks.map((link) => link.branch.prTitle ?? "").filter(Boolean);
       const branches = issue.branchLinks.map((link) => link.branch.branch);
@@ -113,7 +114,7 @@ export async function runAiTypeCheck(now = new Date()): Promise<WorkerLog> {
       await recordAiFailure("type-check", issue.jiraKey, error, now);
       errors.push(`${issue.jiraKey}: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }
+  });
   return { ok: true, stats: { checked, mismatches, candidates: candidates.length }, errors };
 }
 

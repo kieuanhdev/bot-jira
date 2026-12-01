@@ -85,6 +85,22 @@ describe("splitHours", () => {
     for (const value of split.values()) expect(value % (15 * 60)).toBe(0);
   });
 
+  it("gives no hours to a task already logged on that day, even with fresh activity", () => {
+    const logged = activityWeight(
+      activity({ jiraKey: "L", sources: ["in_progress", "logged"], commits: [{ at: at("09:00"), message: "x" }] })
+    );
+    expect(logged).toBe(0);
+    const split = splitHours(
+      [
+        { jiraKey: "L", weight: logged },
+        { jiraKey: "B", weight: activityWeight(activity({ jiraKey: "B", sources: ["transition"] })) },
+      ],
+      4 * 3600
+    );
+    expect(split.get("L")).toBe(0);
+    expect(split.get("B")).toBe(4 * 3600);
+  });
+
   it("returns zeros when the day is already full", () => {
     const split = splitHours([{ jiraKey: "A", weight: 3600 }], 0);
     expect(split.get("A")).toBe(0);

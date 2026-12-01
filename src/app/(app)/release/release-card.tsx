@@ -22,8 +22,10 @@ import {
   ListTodo,
   ListPlus,
   ExternalLink,
+  Wand2,
 } from "lucide-react";
-import { useSaveReleaseNotes } from "@/hooks/use-releases";
+import { useAiReleaseNotes, useSaveReleaseNotes } from "@/hooks/use-releases";
+import { getErrorMessage } from "@/lib/api-client";
 import { ReleaseTaskList } from "./release-task-list";
 import { ReleaseAddTasksDialog } from "./release-add-tasks-dialog";
 import { ReleasePublishDialog } from "./release-publish-dialog";
@@ -74,6 +76,17 @@ export function ReleaseCard({
   const [activeTab, setActiveTab] = useState("tasks");
 
   const notesMutation = useSaveReleaseNotes();
+  const aiNotes = useAiReleaseNotes();
+
+  const handleAiNotes = () => {
+    aiNotes.mutate(release.id, {
+      // Replace the box when it holds nothing unsaved; otherwise keep the user's edits and add the draft below.
+      onSuccess: ({ notes: draft }) =>
+        setNotes((current) =>
+          !current.trim() || current === (release.notes || "") ? draft : `${current.trimEnd()}\n\n${draft}`
+        ),
+    });
+  };
 
   const isReleased = release.status === "released" || release.readiness === "released";
   const isReady = !isReleased && !release.archived && release.readiness === "ready";
@@ -287,8 +300,30 @@ export function ReleaseCard({
                       disabled={!canManage || notesMutation.isPending}
                       className="min-h-[100px] text-xs font-mono"
                     />
+                    {aiNotes.isError ? (
+                      <p className="text-xs text-destructive">AI chưa soạn được changelog: {getErrorMessage(aiNotes.error)}</p>
+                    ) : aiNotes.isSuccess ? (
+                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Bản nháp do AI soạn từ các task. Xem lại rồi bấm Lưu ghi chú.
+                      </p>
+                    ) : null}
                     {canManage && (
-                      <div className="flex justify-end">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={handleAiNotes}
+                          disabled={aiNotes.isPending || notesMutation.isPending || release.tasks.length === 0}
+                          className="gap-1.5 text-xs cursor-pointer"
+                        >
+                          {aiNotes.isPending ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          {aiNotes.isPending ? "AI đang soạn…" : "AI soạn changelog"}
+                        </Button>
                         <Button
                           size="sm"
                           onClick={handleSaveNotes}
