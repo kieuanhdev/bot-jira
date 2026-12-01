@@ -113,6 +113,7 @@ model IssueCache {
   comments       CommentCache[]
   aiScore        AiScore?
   aiTypeCheck    AiTypeCheck?
+  aiFailures     AiFailure[]
   releaseTasks   ReleaseTask[]
   staleSnapshots StaleSnapshot[]
   branches       BranchInfo[]
@@ -431,6 +432,23 @@ model AiTypeCheck {
   issue       IssueCache @relation(fields: [jiraKey], references: [jiraKey], onDelete: Cascade)
 
   @@index([mismatch, checkedAt])
+}
+
+// A background AI job (ai-score, ai-type-check) that failed on an issue. The
+// worker skips the issue until `nextAttemptAt` so one task the model cannot
+// handle is not re-sent every run; the row is removed once the job succeeds.
+model AiFailure {
+  id            String     @id @default(cuid())
+  kind          String
+  jiraKey       String
+  failCount     Int        @default(1)
+  lastError     String     @default("")
+  lastAttemptAt DateTime   @default(now())
+  nextAttemptAt DateTime
+  issue         IssueCache @relation(fields: [jiraKey], references: [jiraKey], onDelete: Cascade)
+
+  @@unique([kind, jiraKey])
+  @@index([kind, nextAttemptAt])
 }
 
 // M7-03 — Human review of an AI estimate. Records the decision (accept /

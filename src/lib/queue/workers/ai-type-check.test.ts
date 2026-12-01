@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   notify: vi.fn(),
   env: { aiTypeCheck: true, llmProvider: "openai" },
   hasLlm: vi.fn(() => true),
+  recordFailure: vi.fn(),
+  clearFailure: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -22,6 +24,11 @@ vi.mock("@/lib/ai", () => ({ aiProvider: { name: "openai:test" } }));
 vi.mock("@/lib/ai/generate-json", () => ({ generateJson: mocks.generate }));
 vi.mock("@/lib/worklogs/commits", () => ({ fetchIssueCommits: mocks.commits }));
 vi.mock("@/lib/notify", () => ({ notifyUser: mocks.notify }));
+vi.mock("@/lib/ai/failures", () => ({
+  notWaitingAfterAiFailure: (kind: string, now: Date) => ({ aiFailures: { none: { kind, nextAttemptAt: { gt: now } } } }),
+  recordAiFailure: mocks.recordFailure,
+  clearAiFailure: mocks.clearFailure,
+}));
 vi.mock("@/lib/jira/sync-features", () => ({
   loadSyncPolicy: async () => ({ disabledKeys: () => [] }),
 }));
@@ -100,5 +107,16 @@ describe("runAiTypeCheck", () => {
     expect(result.stats).toMatchObject({ checked: 1 });
     expect(result.errors?.[0]).toContain("POS-4");
     expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.recordFailure).toHaveBeenCalledWith("type-check", "POS-4", expect.any(Error), expect.any(Date));
+    expect(mocks.clearFailure).toHaveBeenCalledWith("type-check", "POS-5");
+  });
+
+  it("leaves out tasks still waiting after an earlier failure", async () => {
+    mocks.findMany.mockResolvedValue([]);
+    const now = new Date("2026-12-03T02:00:00Z");
+    await runAiTypeCheck(now);
+    expect(mocks.findMany.mock.calls[0][0].where).toMatchObject({
+      aiFailures: { none: { kind: "type-check", nextAttemptAt: { gt: now } } },
+    });
   });
 });

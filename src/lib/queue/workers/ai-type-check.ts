@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { aiProvider } from "@/lib/ai";
 import { generateJson } from "@/lib/ai/generate-json";
+import { clearAiFailure, notWaitingAfterAiFailure, recordAiFailure } from "@/lib/ai/failures";
 import { AREA_LABELS, buildTypeCheckPrompt, isTypeMismatch, parseTypeCheck, type TypeCheckOutput } from "@/lib/ai/type-check";
 import { fetchIssueCommits } from "@/lib/worklogs/commits";
 import { notifyUser } from "@/lib/notify";
@@ -40,6 +41,7 @@ export async function runAiTypeCheck(now = new Date()): Promise<WorkerLog> {
       completedAt: { gte: since },
       aiTypeCheck: null,
       type: { not: "Epic" },
+      ...notWaitingAfterAiFailure("type-check", now),
       branchLinks: { some: { linkState: "confirmed" } },
       ...(disabledProjects.length > 0 ? { NOT: { projectKey: { in: disabledProjects } } } : {}),
     },
@@ -100,6 +102,7 @@ export async function runAiTypeCheck(now = new Date()): Promise<WorkerLog> {
           ...(mismatch ? { notifiedAt: now } : {}),
         },
       });
+      await clearAiFailure("type-check", issue.jiraKey);
       checked++;
 
       if (mismatch) {
@@ -107,6 +110,7 @@ export async function runAiTypeCheck(now = new Date()): Promise<WorkerLog> {
         await notifyLeaders(issue.projectKey, issue.jiraKey, issue.summary, result);
       }
     } catch (error) {
+      await recordAiFailure("type-check", issue.jiraKey, error, now);
       errors.push(`${issue.jiraKey}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
