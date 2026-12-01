@@ -127,3 +127,12 @@ describe("secondsToJiraDuration", () => {
     expect(secondsToJiraDuration(0)).toBe("");
   });
 });
+
+describe("isOwnCommit name matching", () => {
+  it("matches names regardless of spacing, dots and accents", () => {
+    const names = commitAuthorNames({ aliases: [], displayName: "Nguyễn Kiều Anh", email: "kieu.anh@x.vn" });
+    expect(isOwnCommit({ name: "nguyen.kieu_anh" }, names)).toBe(true);
+    expect(isOwnCommit({ name: "KieuAnh" }, names)).toBe(true);
+    expect(isOwnCommit({ name: "Someone Else" }, names)).toBe(false);
+  });
+});

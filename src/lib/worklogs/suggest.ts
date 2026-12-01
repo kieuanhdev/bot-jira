@@ -48,6 +48,11 @@ function normalizeName(value: string): string {
     .toLowerCase();
 }
 
+/** Letters and digits only, so "Nguyen Kieu Anh", "nguyen.kieu_anh" and "nguyenkieuanh" compare equal. */
+function compactName(value: string): string {
+  return normalizeName(value).replace(/[^a-z0-9]/g, "");
+}
+
 /**
  * Names a commit author may carry for this user: Jira username aliases, the
  * display name, the email and its local part. Compared without accents/case.
@@ -58,11 +63,15 @@ export function commitAuthorNames(input: {
   email?: string | null;
 }): Set<string> {
   const names = new Set<string>();
-  for (const alias of input.aliases) if (alias) names.add(normalizeName(alias));
-  if (input.displayName) names.add(normalizeName(input.displayName));
+  const add = (value: string) => {
+    names.add(normalizeName(value));
+    names.add(compactName(value));
+  };
+  for (const alias of input.aliases) if (alias) add(alias);
+  if (input.displayName) add(input.displayName);
   if (input.email) {
-    names.add(normalizeName(input.email));
-    names.add(normalizeName(input.email.split("@")[0]));
+    add(input.email);
+    add(input.email.split("@")[0]);
   }
   names.delete("");
   return names;
@@ -76,7 +85,10 @@ export function isOwnCommit(
   for (const value of [author.name, author.emailAddress]) {
     if (!value) continue;
     const normalized = normalizeName(value);
-    if (names.has(normalized) || names.has(normalized.split("@")[0])) return true;
+    const local = normalized.split("@")[0];
+    if (names.has(normalized) || names.has(local) || names.has(compactName(value)) || names.has(compactName(local))) {
+      return true;
+    }
   }
   return false;
 }
