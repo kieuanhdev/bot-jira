@@ -112,6 +112,7 @@ model IssueCache {
   raw            Json?
   comments       CommentCache[]
   aiScore        AiScore?
+  aiTypeCheck    AiTypeCheck?
   releaseTasks   ReleaseTask[]
   staleSnapshots StaleSnapshot[]
   branches       BranchInfo[]
@@ -411,6 +412,25 @@ model AiScore {
   decisions         AiEstimateDecision[]
 
   @@index([scoredAt])
+}
+
+// AI check that a finished task was classified correctly: the area its title
+// claims (ui, mobile, ...) against the area its commits and PRs really touched.
+// `mismatch` is computed in code from the two areas and the confidence.
+model AiTypeCheck {
+  id          String     @id @default(cuid())
+  jiraKey     String     @unique
+  claimedArea String
+  actualArea  String
+  confidence  Float
+  mismatch    Boolean
+  reasoning   String     @default("")
+  model       String
+  checkedAt   DateTime   @default(now())
+  notifiedAt  DateTime?
+  issue       IssueCache @relation(fields: [jiraKey], references: [jiraKey], onDelete: Cascade)
+
+  @@index([mismatch, checkedAt])
 }
 
 // M7-03 — Human review of an AI estimate. Records the decision (accept /

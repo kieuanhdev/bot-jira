@@ -22,6 +22,7 @@ export function buildScheduleDefinitions(pollIntervalMs: number): ScheduleDefini
     // This scan covers 80+ repositories and usually takes 10–15 minutes.
     { name: "poll-pr-comments", cron: "*/15 * * * *", options: { singletonSeconds: 840, expireInSeconds: 900, retryLimit: 1, retryDelay: 30 } },
     { name: "ai-score", cron: "*/10 * * * *", options: { singletonSeconds: 540, expireInSeconds: 300, retryLimit: 2, retryDelay: 30 } },
+    { name: "ai-type-check", cron: "*/30 * * * *", options: { singletonSeconds: 1500, expireInSeconds: 600, retryLimit: 1, retryDelay: 60 } },
     { name: "sentry-import", cron: "*/5 * * * *", options: { singletonSeconds: 240, expireInSeconds: 120, retryLimit: 3, retryDelay: 30, retryBackoff: true } },
     // 08:30 Vietnam time (Mon-Fri): detect stale issues and notify SLA breaches at start of workday.
     { name: "stale-detect", cron: "30 8 * * 1-5", options: { tz: APP_TIMEZONE, singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 2, retryDelay: 60 } },
