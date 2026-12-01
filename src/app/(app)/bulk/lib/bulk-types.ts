@@ -24,7 +24,7 @@ export type BulkAction =
     }
   | {
       kind: "log-work";
-      value: { timeSpent: string; started?: string; comment?: string };
+      value: { timeSpent: string; started?: string; comment?: string; adjustEstimate?: "auto" | "leave" };
     };
 
 export type PreviewItem = {

@@ -3,6 +3,7 @@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { ESTIMATE_MODE_OPTIONS } from "@/lib/worklogs/estimate-adjust";
 import { formatJiraDuration, parseJiraDuration } from "@/lib/worklogs/schema";
 import Link from "next/link";
 import { Clock } from "lucide-react";
@@ -16,6 +17,8 @@ export interface BulkWorklogFormProps {
   setWorklogStarted: (value: string) => void;
   worklogComment: string;
   setWorklogComment: (value: string) => void;
+  worklogAdjust: "auto" | "leave";
+  setWorklogAdjust: (value: "auto" | "leave") => void;
   resetPreview: () => void;
 }
 
@@ -28,6 +31,8 @@ export function BulkWorklogForm({
   setWorklogStarted,
   worklogComment,
   setWorklogComment,
+  worklogAdjust,
+  setWorklogAdjust,
   resetPreview,
 }: BulkWorklogFormProps) {
   return (
@@ -47,9 +52,37 @@ export function BulkWorklogForm({
             </div>
           )}
         </div>
-        <div className="mt-1 text-muted-foreground text-2xs">
-          * Không thay đổi Remaining Estimate (adjustEstimate = leave).
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label className="text-xs font-semibold text-foreground">Remaining Estimate của từng task</label>
+        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Cách cập nhật Remaining Estimate">
+          {ESTIMATE_MODE_OPTIONS.filter((option) => option.mode === "auto" || option.mode === "leave").map((option) => (
+            <button
+              key={option.mode}
+              type="button"
+              role="radio"
+              aria-checked={worklogAdjust === option.mode}
+              title={option.hint}
+              onClick={() => {
+                setWorklogAdjust(option.mode as "auto" | "leave");
+                resetPreview();
+              }}
+              className={cn(
+                "cursor-pointer rounded-md border px-2 py-1 text-xs transition-colors duration-150",
+                worklogAdjust === option.mode
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background hover:bg-muted"
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
+        <p className="text-2xs text-muted-foreground">
+          {ESTIMATE_MODE_OPTIONS.find((option) => option.mode === worklogAdjust)?.hint} Muốn đặt giá trị mới hoặc giảm
+          riêng từng task, dùng form log cuối ngày.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

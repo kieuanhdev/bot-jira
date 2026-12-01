@@ -6,10 +6,12 @@ import type { WorkingCalendar } from "@/lib/date/working-calendar";
 export function dueDateForPoints(
   plannedStartDate: string,
   points: number | null | undefined,
-  calendar?: WorkingCalendar
+  calendar?: WorkingCalendar,
+  /** Upper cycle time from history (P85); falls back to the baseline table when absent. */
+  upperDaysOverride?: number | null
 ): string | null {
   if (points == null || !isFibonacciPoint(points)) return null;
-  const upper = DEFAULT_CYCLE_TIME_UPPER_DAYS[points];
+  const upper = upperDaysOverride ?? DEFAULT_CYCLE_TIME_UPPER_DAYS[points];
   if (upper == null) return null;
   const result = evaluateDueDateWithDeadline({
     plannedStartDate,
@@ -20,7 +22,10 @@ export function dueDateForPoints(
   return result.dueDate;
 }
 
-export function autoDueComment(dueDate: string, points: number): string {
+export function autoDueComment(dueDate: string, points: number, basis?: { p85Days: number; samples: number }): string {
+  if (basis) {
+    return `Bot đặt Due Date = ${dueDate} theo SP = ${points} (P85 cycle time lịch sử ${basis.p85Days} ngày làm việc, ${basis.samples} task).`;
+  }
   return `Bot đặt Due Date = ${dueDate} theo SP = ${points}.`;
 }
 

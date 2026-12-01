@@ -81,6 +81,7 @@ export function useBulkConfigure({
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
   });
   const [worklogComment, setWorklogComment] = useState("");
+  const [worklogAdjust, setWorklogAdjust] = useState<"auto" | "leave">("leave");
 
   // Fetch project editable fields metadata
   const { data: projectFieldsData, isLoading: fieldsLoading } = useQuery({
@@ -172,6 +173,7 @@ export function useBulkConfigure({
     isWorklogDurationValid,
     worklogStarted,
     worklogComment,
+    worklogAdjust,
     enabledFields,
     clearAssignee: fieldState.values.clearAssignee,
     assignee: fieldState.values.assignee,
@@ -228,6 +230,8 @@ export function useBulkConfigure({
     setWorklogStarted,
     worklogComment,
     setWorklogComment,
+    worklogAdjust,
+    setWorklogAdjust,
     enabledFields,
     setEnabledFields,
     toggleField,

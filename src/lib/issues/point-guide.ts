@@ -100,3 +100,33 @@ export function referenceEstimateSeconds(points: number | null | undefined): num
   const guide = getPointGuide(points);
   return guide ? Math.round(guide.upperDays * SECONDS_PER_DAY) : null;
 }
+
+export const MAX_SUBTASK_SECONDS = SECONDS_PER_DAY;
+/** Logged time above this multiple of the points baseline looks like a mismatch worth reviewing. */
+export const OVER_BASELINE_FACTOR = 1.5;
+
+/**
+ * Soft hints from the Log Work rules: a task estimated above one working day
+ * should be split into sub-tasks (2-8h each), and time far above what its
+ * points imply suggests the points or the task type are wrong. Empty when fine.
+ */
+export function sizeHints(input: {
+  points?: number | null;
+  originalSeconds?: number | null;
+  spentSeconds?: number | null;
+  plannedSeconds?: number;
+}): string[] {
+  const hints: string[] = [];
+  const { points, originalSeconds, spentSeconds, plannedSeconds = 0 } = input;
+  if (originalSeconds != null && originalSeconds > MAX_SUBTASK_SECONDS) {
+    hints.push("Estimate lớn hơn 1 ngày làm việc. Nên tách thành sub-task 2–8h, mỗi sub-task một PR.");
+  }
+  const reference = referenceEstimateSeconds(points);
+  const total = (spentSeconds ?? 0) + plannedSeconds;
+  if (reference != null && total > reference * OVER_BASELINE_FACTOR) {
+    hints.push(
+      `Đã log và dự kiến log ${(total / 3600).toFixed(1).replace(/\.0$/, "")}h, vượt xa mốc ${points} điểm (~${(reference / 3600).toFixed(0)}h). Kiểm tra lại điểm, loại task hoặc phạm vi.`
+    );
+  }
+  return hints;
+}

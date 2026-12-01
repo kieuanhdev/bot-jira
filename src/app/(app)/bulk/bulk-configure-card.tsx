@@ -46,6 +46,8 @@ export function BulkConfigureCard({
     setWorklogStarted,
     worklogComment,
     setWorklogComment,
+    worklogAdjust,
+    setWorklogAdjust,
     allProjectStatuses,
     targetStatus,
     setTargetStatus,
@@ -102,6 +104,8 @@ export function BulkConfigureCard({
             setWorklogStarted={setWorklogStarted}
             worklogComment={worklogComment}
             setWorklogComment={setWorklogComment}
+            worklogAdjust={worklogAdjust}
+            setWorklogAdjust={setWorklogAdjust}
             resetPreview={resetPreview}
           />
         ) : operationKind === "transition" ? (
