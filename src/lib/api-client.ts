@@ -14,6 +14,29 @@ export class ApiError extends Error {
   }
 }
 
+type ErrorBody = {
+  error?: unknown;
+  violations?: Array<{ level?: string; message?: string }>;
+  issues?: Array<{ path?: string; message?: string }>;
+};
+
+/**
+ * Most specific text a failed response offers: every blocking policy reason
+ * (worklog 422), else the field issues of a validation 400, else `error`.
+ */
+export function describeErrorBody(data: ErrorBody | null | undefined): string | null {
+  if (!data) return null;
+  const blocking = (data.violations ?? [])
+    .filter((item) => item.level === "block" && item.message)
+    .map((item) => item.message as string);
+  if (blocking.length > 0) return blocking.join(" ");
+  const fields = (data.issues ?? [])
+    .filter((item) => item.message)
+    .map((item) => (item.path ? `${item.path}: ${item.message}` : (item.message as string)));
+  if (fields.length > 0) return fields.join("; ");
+  return typeof data.error === "string" && data.error ? data.error : null;
+}
+
 export async function api<T = unknown>(
   path: string,
   options: {
@@ -40,7 +63,7 @@ export async function api<T = unknown>(
     let message = `Request failed (${res.status})`;
     try {
       const data = await res.json();
-      if (data?.error) message = data.error;
+      message = describeErrorBody(data) ?? message;
     } catch {
       /* ignore */
     }
