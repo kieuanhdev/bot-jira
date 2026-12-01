@@ -57,7 +57,7 @@ function formatDateVn(date: Date): string {
   return toDateKey(date).split("-").reverse().join("/");
 }
 
-/** Warns once per personal access token that expires within 7 days. Returns how many warnings were sent. */
+/** Warns once per personal access token that expires within 3 days. Returns how many warnings were sent. */
 export async function warnExpiringJiraTokens(user: TokenAlertUser, now: Date): Promise<number> {
   const auth = userJiraAuth(user);
   if (!auth) return 0;

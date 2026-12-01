@@ -33,7 +33,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export async function listExpiringJiraTokens(
   auth: JiraAuth,
   now: Date,
-  withinDays = 7
+  withinDays = 3
 ): Promise<ExpiringJiraToken[]> {
   if (auth.authMode !== "Bearer") return [];
   let tokens: unknown;

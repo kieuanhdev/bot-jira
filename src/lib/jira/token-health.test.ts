@@ -49,9 +49,10 @@ describe("checkJiraTokenValidity", () => {
 });
 
 describe("listExpiringJiraTokens", () => {
-  it("returns tokens expiring within 7 days, soonest first", async () => {
+  it("returns tokens expiring within 3 days, soonest first", async () => {
     client.listPersonalAccessTokens.mockResolvedValue([
-      { id: 1, name: "later", expiringAt: "2026-12-07T00:00:00.000Z" },
+      { id: 1, name: "later", expiringAt: "2026-12-04T01:00:00.000Z" },
+      { id: 8, name: "next week", expiringAt: "2026-12-07T00:00:00.000Z" },
       { id: 2, name: "never" },
       { id: 3, name: "expired", expiringAt: "2026-11-30T00:00:00.000Z" },
       { id: 4, name: "far", expiringAt: "2026-12-20T00:00:00.000Z" },
@@ -63,7 +64,7 @@ describe("listExpiringJiraTokens", () => {
 
     expect(tokens).toEqual([
       { id: "5", name: "soon", expiringAt: new Date("2026-12-03T00:00:00.000Z") },
-      { id: "1", name: "later", expiringAt: new Date("2026-12-07T00:00:00.000Z") },
+      { id: "1", name: "later", expiringAt: new Date("2026-12-04T01:00:00.000Z") },
     ]);
   });
 
