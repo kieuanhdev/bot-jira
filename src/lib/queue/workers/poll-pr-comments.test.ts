@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { runPollPrComments, isPrCandidate } from "./poll-pr-comments";
+import { runPollPrComments, isPrCandidate, PR_COMMENT_REPO_CONCURRENCY } from "./poll-pr-comments";
 import { prisma } from "@/lib/prisma";
 import { bitbucket, type BbPullRequest, type BbPrActivity } from "@/lib/bitbucket/client";
 import { notifyPrComment } from "@/lib/bitbucket/notify-pr-comment";
@@ -197,5 +197,44 @@ describe("runPollPrComments", () => {
       create: expect.objectContaining({ cursor: String(now - 1000) }),
       update: expect.objectContaining({ cursor: String(now - 1000) }),
     });
+  });
+  it("scans several repos at once, never more than the concurrency limit", async () => {
+    const repos = Array.from({ length: 10 }, (_, i) => `EPM/repo-${i}`);
+    vi.mocked(bitbucket.allRepos).mockResolvedValue(repos);
+    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(null);
+
+    let running = 0;
+    let peak = 0;
+    vi.mocked(bitbucket.listPullRequests).mockImplementation(async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return [];
+    });
+
+    const result = await runPollPrComments();
+
+    expect(result.ok).toBe(true);
+    expect(result.stats).toMatchObject({ checkedRepos: 10 });
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(PR_COMMENT_REPO_CONCURRENCY);
+    expect(prisma.integrationCursor.upsert).toHaveBeenCalledTimes(10);
+  });
+
+  it("keeps scanning the other repos when one repo fails", async () => {
+    vi.mocked(bitbucket.allRepos).mockResolvedValue(["EPM/broken", "EPM/fine-1", "EPM/fine-2"]);
+    vi.mocked(prisma.integrationCursor.findUnique).mockResolvedValue(null);
+    vi.mocked(bitbucket.listPullRequests).mockImplementation(async (repo: string) => {
+      if (repo === "EPM/broken") throw new Error("Connection reset by peer");
+      return [];
+    });
+
+    const result = await runPollPrComments();
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual(["EPM/broken: Connection reset by peer"]);
+    expect(result.stats).toMatchObject({ checkedRepos: 3 });
+    expect(prisma.integrationCursor.upsert).toHaveBeenCalledTimes(2);
   });
 });

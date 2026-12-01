@@ -4,6 +4,7 @@ import { notifyPrComment } from "@/lib/bitbucket/notify-pr-comment";
 import { findThreadRoot, flattenCommentTree, threadAuthors } from "@/lib/bitbucket/comment-thread";
 import { jiraUsernameAliases } from "@/lib/user-creds";
 import { safeDecrypt } from "@/lib/crypto";
+import { mapWithConcurrency } from "@/lib/async/concurrency";
 import { guard } from "../guard";
 import type { WorkerLog } from "../guard";
 
@@ -12,6 +13,13 @@ function extractComments(activity: BbPrActivity): BbPrComment[] {
 }
 
 import { extractJiraKeys } from "@/lib/bitbucket/branch-linker";
+
+/**
+ * Repos scanned at the same time. A full scan covers 80+ repos and used to take
+ * 10–15 minutes one repo after another. Each repo has its own cursor and the
+ * counters below are only touched between awaits, so repos do not interfere.
+ */
+export const PR_COMMENT_REPO_CONCURRENCY = 4;
 
 const MAX_CLOSED_PR_AGE_MS = 180 * 24 * 3600 * 1000; // 180 days (~6 months)
 
@@ -137,7 +145,7 @@ export async function runPollPrComments(): Promise<WorkerLog> {
   let newCommentsNotified = 0;
   let skippedUnauthorizedRepos = 0;
 
-  for (const repo of await bitbucket.allRepos()) {
+  await mapWithConcurrency(await bitbucket.allRepos(), PR_COMMENT_REPO_CONCURRENCY, async (repo) => {
     checkedRepos++;
     const scope = `pr-comments:${repo}`;
 
@@ -236,7 +244,7 @@ export async function runPollPrComments(): Promise<WorkerLog> {
         errors.push(`${repo}: ${(repoErr as Error).message}`);
       }
     }
-  }
+  });
 
   return {
     ok: errors.length === 0,
