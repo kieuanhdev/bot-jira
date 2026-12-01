@@ -69,8 +69,13 @@ export function useBoardActions({
       return;
     }
     invalidateTransitionCache(key);
-    setOptimisticStatus(key, null);
-    await qc.invalidateQueries({ queryKey: issuesKeys.all });
+    // Keep the optimistic status until the refetch has landed the confirmed Jira
+    // status; clearing it first makes the card flash back to its old column.
+    try {
+      await qc.invalidateQueries({ queryKey: issuesKeys.all });
+    } finally {
+      setOptimisticStatus(key, null);
+    }
   }
 
   async function handleTransition(key: string, target: string) {

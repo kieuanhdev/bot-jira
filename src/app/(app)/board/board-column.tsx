@@ -217,7 +217,10 @@ export const BoardColumn = memo(function BoardColumn({
                   ? ({ ...issue, status: optimistic.get(issue.jiraKey)! } as IssueItem)
                   : issue;
                 return (
-                  <div key={issue.jiraKey} className="relative">
+                  <div
+                    key={issue.jiraKey}
+                    className={cn("relative transition-opacity duration-200", pending && "opacity-60")}
+                  >
                     {pending && (
                       <span
                         className="absolute right-1.5 top-1.5 z-10 h-3 w-3 animate-spin rounded-full border-2 border-primary/30 border-t-primary motion-reduce:animate-none"
