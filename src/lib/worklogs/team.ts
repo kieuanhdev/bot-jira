@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { loadAuthorUserMap } from "./persist";
 
 export type TeamRole = "leader" | "member";
+/** Where a member comes from: a leader, added by hand by a leader, or inferred from activity. */
+export type TeamSource = "leader" | "manual" | "auto";
 
 const RECENT_DAYS = 30;
 
@@ -10,6 +12,7 @@ export type TeamMember = {
   userId: string;
   name: string;
   role: TeamRole;
+  source: TeamSource;
 };
 
 /**
@@ -19,6 +22,8 @@ export type TeamMember = {
  * - leaders assigned in ProjectMember;
  * - users who logged work on the project in the last RECENT_DAYS days;
  * - users assigned a not-Done issue in the project that was updated in that window.
+ * A leader can also add people by hand (ProjectMember role "member") or hide an
+ * inferred person (role "excluded"); neither override touches leaders.
  * Only users with a linked Jira account count as members, since only they can log work.
  * Pass `null` for every active project.
  */
@@ -30,10 +35,10 @@ export async function loadProjectTeams(projectKeys: string[] | null): Promise<Te
   if (wanted.length === 0) return [];
 
   const since = new Date(Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000);
-  const [leaders, loggers, assigned, authors] = await Promise.all([
+  const [roster, loggers, assigned, authors] = await Promise.all([
     prisma.projectMember.findMany({
-      where: { projectKey: { in: wanted }, role: "leader" },
-      select: { projectKey: true, user: { select: { id: true, displayName: true } } },
+      where: { projectKey: { in: wanted } },
+      select: { projectKey: true, role: true, user: { select: { id: true, displayName: true } } },
     }),
     prisma.worklog.findMany({
       where: { projectKey: { in: wanted }, deletedAt: null, startedAt: { gte: since }, userId: { not: null } },
@@ -55,15 +60,23 @@ export async function loadProjectTeams(projectKeys: string[] | null): Promise<Te
   ]);
 
   const members = new Map<string, TeamMember>();
-  const add = (projectKey: string, userId: string, name: string, role: TeamRole) => {
+  const excluded = new Set(
+    roster.filter((row) => row.role === "excluded").map((row) => `${row.projectKey.toUpperCase()}:${row.user.id}`)
+  );
+  const add = (projectKey: string, userId: string, name: string, role: TeamRole, source: TeamSource = "auto") => {
     const id = `${projectKey}:${userId}`;
+    if (role !== "leader" && source !== "manual" && excluded.has(id)) return;
     const current = members.get(id);
     if (!current || (role === "leader" && current.role !== "leader")) {
-      members.set(id, { projectKey, userId, name, role });
+      members.set(id, { projectKey, userId, name, role, source: role === "leader" ? "leader" : source });
     }
   };
 
-  for (const leader of leaders) add(leader.projectKey, leader.user.id, leader.user.displayName, "leader");
+  for (const row of roster) {
+    const key = row.projectKey.toUpperCase();
+    if (row.role === "leader") add(key, row.user.id, row.user.displayName, "leader");
+    else if (row.role === "member") add(key, row.user.id, row.user.displayName, "member", "manual");
+  }
 
   const assigneeIds = new Map<string, string[]>();
   for (const row of loggers) {
@@ -97,4 +110,15 @@ export async function loadProjectTeams(projectKeys: string[] | null): Promise<Te
       (a.role === b.role ? 0 : a.role === "leader" ? -1 : 1) ||
       a.name.localeCompare(b.name, "vi")
   );
+}
+
+/** People a leader hid from a project's inferred team, so the page can offer to restore them. */
+export async function loadExcludedMembers(projectKey: string): Promise<Array<{ userId: string; name: string }>> {
+  const rows = await prisma.projectMember.findMany({
+    where: { projectKey: projectKey.toUpperCase(), role: "excluded" },
+    select: { user: { select: { id: true, displayName: true } } },
+  });
+  return rows
+    .map((row) => ({ userId: row.user.id, name: row.user.displayName }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 }

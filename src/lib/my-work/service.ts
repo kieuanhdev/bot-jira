@@ -247,7 +247,7 @@ export async function getMyWorkSummary(user: CurrentUserProfile): Promise<MyWork
     let activeRelease: MyWorkSummary["activeRelease"] = null;
     const [profile, memberships] = await Promise.all([
       prisma.user.findUnique({ where: { id: user.id }, select: { boardProjects: true } }),
-      prisma.projectMember.findMany({ where: { userId: user.id }, select: { projectKey: true } }),
+      prisma.projectMember.findMany({ where: { userId: user.id, role: { not: "excluded" } }, select: { projectKey: true } }),
     ]);
     const userProjects = Array.from(
       new Set(

@@ -6,7 +6,7 @@ import { recentWorkingDays, workDateKey } from "@/lib/date/working-calendar";
 import { loadWorkingCalendar } from "@/lib/worklogs/context";
 import { dayTargets } from "@/lib/worklogs/policy";
 import { formatClock } from "@/lib/worklogs/daily";
-import { loadProjectTeams } from "@/lib/worklogs/team";
+import { loadExcludedMembers, loadProjectTeams } from "@/lib/worklogs/team";
 import { narrowToSelectedProjects } from "@/lib/worklogs/project-scope";
 
 const DAYS_SHOWN = 5;
@@ -63,7 +63,7 @@ export async function GET(req: Request) {
   const end = requestedDate && isDateKey(requestedDate) ? requestedDate : workDateKey(new Date());
   const dates = recentWorkingDays(end, DAYS_SHOWN, calendar);
 
-  const team = await loadProjectTeams([projectKey]);
+  const [team, excluded] = await Promise.all([loadProjectTeams([projectKey]), loadExcludedMembers(projectKey)]);
   const userIds = team.map((member) => member.userId);
   const [logs, leaves] = userIds.length === 0
     ? [[], []]
@@ -98,6 +98,7 @@ export async function GET(req: Request) {
       userId: member.userId,
       name: member.name,
       role: member.role,
+      source: member.source,
       cells,
       totalSeconds,
       totalLabel: formatClock(totalSeconds),
@@ -114,5 +115,21 @@ export async function GET(req: Request) {
     leave: rows.filter((row) => row.cells[lastIndex]?.status === "leave").length,
   };
 
-  return NextResponse.json({ projects: selectable, projectKey, date: end, dates, rows, summary });
+  // People a leader can still add: anyone with a Jira account who is not already in the grid.
+  const candidates = await prisma.user.findMany({
+    where: { jiraUsername: { not: null }, id: { notIn: [...userIds, ...excluded.map((item) => item.userId)] } },
+    select: { id: true, displayName: true },
+    orderBy: { displayName: "asc" },
+  });
+
+  return NextResponse.json({
+    projects: selectable,
+    projectKey,
+    date: end,
+    dates,
+    rows,
+    summary,
+    excluded,
+    candidates: candidates.map((user) => ({ userId: user.id, name: user.displayName })),
+  });
 }

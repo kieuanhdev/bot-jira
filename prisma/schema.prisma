@@ -1031,6 +1031,8 @@ model ProjectPeopleField {
 enum ProjectRole {
   leader
   member
+  // Hidden from the inferred worklog team by a leader; never counts as a membership.
+  excluded
 }
 
 model ProjectMember {
