@@ -1,7 +1,7 @@
 import { env } from "@/lib/env";
 import { parseRetryAfterHeader, timeoutSignal, withRetry } from "@/lib/http/fetch-with-timeout";
 import { getEpicLinkFieldIds, isEpicLinkField, setEpicLinkFieldIds } from "@/lib/issues/epic";
-import type { JiraFieldDefinition, JiraMyPermissions, JiraUser } from "./types";
+import type { JiraFieldDefinition, JiraMyPermissions, JiraPersonalAccessToken, JiraUser } from "./types";
 import type { JiraAuth } from "./auth";
 import { JiraRequestError } from "./errors";
 import { createBoardResource } from "./resources/boards";
@@ -388,6 +388,9 @@ export function jiraWith(auth?: JiraAuth) {
 
   return {
     me: () => boundRequest<JiraUser>("/rest/api/2/myself"),
+    /** Jira DC Personal Access Tokens of the calling user (no retries; 404 on servers without the PAT API). */
+    listPersonalAccessTokens: () =>
+      boundRequestOnce<JiraPersonalAccessToken[]>("/rest/pat/latest/tokens"),
     getConfiguration: () =>
       boundRequest<{ timeTrackingEnabled?: boolean }>("/rest/api/2/configuration"),
     ...createIssueResource({

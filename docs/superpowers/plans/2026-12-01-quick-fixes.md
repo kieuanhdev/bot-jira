@@ -109,7 +109,7 @@ export async function listExpiringJiraTokens(auth: JiraAuth, now: Date, withinDa
   - Trả các token có `expiringAt` trong khoảng `(now, now + withinDays]`, sắp theo `expiringAt` tăng dần.
   - **Mọi** lỗi (404 do Jira cũ, 403, mạng, JSON lạ) → trả `[]`, không throw, log ở mức debug/warn bằng `src/lib/logger.ts` theo cách các module khác làm.
 - Test: valid / 401 / 403 / 500 / lỗi mạng; danh sách token: rỗng, không có `expiringAt`, đã hết hạn (bỏ qua), trong 7 ngày (lấy), sau 7 ngày (bỏ qua), 404 → `[]`, basic auth → `[]` và không gọi fetch.
-- [ ] Commit: `feat(jira): add token validity and expiry checks`
+- [x] Commit: `feat(jira): add token validity and expiry checks`
 
 ## Task 5 — Dùng token health trong nhắc log work (D3, phần worker)
 
