@@ -18,6 +18,11 @@ import {
 import { transitionsKeys, branchesForKeys, meKeys, issuesKeys } from "@/lib/query-keys";
 import { safeRandomUUID } from "@/lib/utils";
 import { isSafeReturnUrl } from "@/lib/worklogs/schema";
+import {
+  DEFAULT_ESTIMATE_ADJUSTMENT,
+  estimateAdjustmentPayload,
+  type EstimateAdjustment,
+} from "@/lib/worklogs/estimate-adjust";
 import type { IssueDetail, Transition, BranchRow, MsgState } from "./issue-detail-types";
 import {
   getDefaultLogStartedAt,
@@ -57,6 +62,7 @@ export function useIssueDetailController(initialIssue: IssueDetail, refreshOnMou
   const [logTimeSpent, setLogTimeSpent] = useState("");
   const [logStartedAt, setLogStartedAt] = useState(() => getDefaultLogStartedAt());
   const [logComment, setLogComment] = useState("");
+  const [estimateAdjust, setEstimateAdjust] = useState<EstimateAdjustment>(DEFAULT_ESTIMATE_ADJUSTMENT);
   const [submittingWorklog, setSubmittingWorklog] = useState(false);
   const [worklogError, setWorklogError] = useState<string | null>(null);
   const [worklogIdempotencyKey, setWorklogIdempotencyKey] = useState(() => safeRandomUUID());
@@ -192,7 +198,7 @@ export function useIssueDetailController(initialIssue: IssueDetail, refreshOnMou
         timeSpent: logTimeSpent.trim(),
         startedAt: validation.startedDate.toISOString(),
         comment: logComment.trim() || undefined,
-        adjustEstimate: "leave",
+        ...estimateAdjustmentPayload(estimateAdjust),
         idempotencyKey: worklogIdempotencyKey,
       });
 
@@ -206,6 +212,7 @@ export function useIssueDetailController(initialIssue: IssueDetail, refreshOnMou
       setLogWorkOpen(false);
       setLogTimeSpent("");
       setLogComment("");
+      setEstimateAdjust(DEFAULT_ESTIMATE_ADJUSTMENT);
       setWorklogIdempotencyKey(safeRandomUUID());
 
       if (returnToParam && isSafeReturnUrl(returnToParam)) {
@@ -369,6 +376,8 @@ export function useIssueDetailController(initialIssue: IssueDetail, refreshOnMou
     setLogStartedAt,
     logComment,
     setLogComment,
+    estimateAdjust,
+    setEstimateAdjust,
     submittingWorklog,
     worklogError,
     setWorklogError,

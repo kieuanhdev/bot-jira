@@ -77,6 +77,8 @@ export function QuickPanelDialogs({
           onLogStartedAtChange={worklog.setLogStartedAt}
           logComment={worklog.logComment}
           onLogCommentChange={worklog.setLogComment}
+          estimateAdjust={worklog.estimateAdjust}
+          onEstimateAdjustChange={worklog.setEstimateAdjust}
           submitting={worklog.submittingWorklog}
           worklogError={worklog.worklogError}
           onSubmit={() => void worklog.handleSubmitWorklog()}

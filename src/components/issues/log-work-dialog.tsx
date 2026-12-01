@@ -17,6 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
+import { EstimateAdjustField } from "@/components/worklogs/estimate-adjust-field";
+import { estimateAdjustmentError, type EstimateAdjustment } from "@/lib/worklogs/estimate-adjust";
 import { parseJiraDuration } from "@/lib/worklogs/schema";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +33,8 @@ interface LogWorkDialogProps {
   onLogStartedAtChange: (value: string) => void;
   logComment: string;
   onLogCommentChange: (value: string) => void;
+  estimateAdjust: EstimateAdjustment;
+  onEstimateAdjustChange: (value: EstimateAdjustment) => void;
   submitting: boolean;
   worklogError: string | null;
   onSubmit: () => void;
@@ -47,6 +51,8 @@ export function LogWorkDialog({
   onLogStartedAtChange,
   logComment,
   onLogCommentChange,
+  estimateAdjust,
+  onEstimateAdjustChange,
   submitting,
   worklogError,
   onSubmit,
@@ -85,10 +91,15 @@ export function LogWorkDialog({
             ) : (
               <EstimateSummary estimate={estimate} plannedSeconds={planned} />
             )}
-            <div className="text-2xs text-muted-foreground pt-1 border-t">
-              * Không thay đổi Remaining Estimate (adjustEstimate = leave).
-            </div>
           </div>
+
+          <EstimateAdjustField
+            value={estimateAdjust}
+            onChange={onEstimateAdjustChange}
+            remainingSeconds={estimate.remainingSeconds}
+            plannedSeconds={planned}
+            disabled={submitting}
+          />
 
           {worklogError && (
             <FeedbackBanner tone="destructive" className="text-xs">
@@ -159,7 +170,7 @@ export function LogWorkDialog({
           <Button
             type="button"
             size="sm"
-            disabled={submitting || !logTimeSpent.trim()}
+            disabled={submitting || !logTimeSpent.trim() || estimateAdjustmentError(estimateAdjust) != null}
             onClick={onSubmit}
             className="gap-1.5 bg-teal-600 hover:bg-teal-700 text-white"
           >

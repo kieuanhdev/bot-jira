@@ -49,6 +49,8 @@ export function IssueDetailClient({
     setLogStartedAt,
     logComment,
     setLogComment,
+    estimateAdjust,
+    setEstimateAdjust,
     submittingWorklog,
     worklogError,
     setWorklogError,
@@ -282,6 +284,8 @@ export function IssueDetailClient({
         onLogStartedAtChange={setLogStartedAt}
         logComment={logComment}
         onLogCommentChange={setLogComment}
+        estimateAdjust={estimateAdjust}
+        onEstimateAdjustChange={setEstimateAdjust}
         submitting={submittingWorklog}
         worklogError={worklogError}
         onSubmit={handleSubmitWorklog}
