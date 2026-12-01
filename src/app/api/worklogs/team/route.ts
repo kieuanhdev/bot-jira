@@ -1,59 +1,111 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
-import { addDaysToKey, isDateKey } from "@/lib/date";
-import { previousWorkingDay, workDateKey } from "@/lib/date/working-calendar";
+import { isDateKey } from "@/lib/date";
+import { recentWorkingDays, workDateKey } from "@/lib/date/working-calendar";
+import { loadWorkingCalendar } from "@/lib/worklogs/context";
 import { dayTargets } from "@/lib/worklogs/policy";
 import { formatClock } from "@/lib/worklogs/daily";
+import { loadProjectTeams } from "@/lib/worklogs/team";
 
+const DAYS_SHOWN = 5;
+
+type CellStatus = "ok" | "under" | "missing" | "over" | "leave";
+
+function cellStatus(seconds: number, leave: { half: boolean } | undefined): CellStatus {
+  if (leave && !leave.half) return "leave";
+  const { minSeconds, targetSeconds } = dayTargets(Boolean(leave?.half));
+  if (seconds <= 0) return "missing";
+  if (seconds < minSeconds) return "under";
+  if (seconds > targetSeconds) return "over";
+  return "ok";
+}
+
+/**
+ * Worklog grid for one project's team over the last working days.
+ * Admins can pick any active project; leaders only the projects they lead.
+ */
 export async function GET(req: Request) {
   const session = await getSession();
   if (!session?.user?.id) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const url = new URL(req.url);
-  const requested = url.searchParams.get("date");
-  const date = requested && isDateKey(requested) ? requested : previousWorkingDay(workDateKey(new Date()));
-  const project = url.searchParams.get("project")?.toUpperCase() ?? "";
+  const requestedDate = url.searchParams.get("date");
+  const requestedProject = url.searchParams.get("project")?.trim().toUpperCase() ?? "";
   const isAdmin = session.user.role === "admin" || session.user.role === "lead";
-  const memberships = await prisma.projectMember.findMany({
-    where: { userId: session.user.id, ...(isAdmin ? {} : { role: "leader" }) },
-    select: { projectKey: true, role: true },
-  });
-  const allowed = new Set(memberships.filter((item) => isAdmin || item.role === "leader").map((item) => item.projectKey));
-  if (!isAdmin && allowed.size === 0) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  const projectKey = project && (isAdmin || allowed.has(project)) ? project : [...allowed][0] ?? "";
-  if (!projectKey && !isAdmin) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
-  const dates = Array.from({ length: 5 }, (_, index) => addDaysToKey(date, -index)).reverse();
-  const members = await prisma.projectMember.findMany({
-    where: projectKey ? { projectKey } : undefined,
-    select: { projectKey: true, user: { select: { id: true, displayName: true } } },
+  const leaderOf = await prisma.projectMember.findMany({
+    where: { userId: session.user.id, role: "leader" },
+    select: { projectKey: true },
   });
-  const userIds = [...new Set(members.map((member) => member.user.id))];
-  const logs = userIds.length === 0
-    ? []
-    : await prisma.worklog.findMany({
-        where: {
-          userId: { in: userIds },
-          workDate: { in: dates },
-          deletedAt: null,
-          ...(projectKey ? { projectKey } : {}),
-        },
-        select: { userId: true, workDate: true, timeSpentSeconds: true, jiraKey: true, comment: true },
-      });
-  const min = dayTargets(false).minSeconds;
-  const rows = members.map((member) => {
+  const selectable = await prisma.jiraProject.findMany({
+    where: isAdmin ? { active: true } : { key: { in: leaderOf.map((item) => item.projectKey) } },
+    select: { key: true, name: true },
+    orderBy: { key: "asc" },
+  });
+  if (selectable.length === 0) {
+    return isAdmin
+      ? NextResponse.json({ projects: [], projectKey: "", dates: [], rows: [], summary: null })
+      : NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  if (requestedProject && !selectable.some((project) => project.key === requestedProject)) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  const projectKey = requestedProject || selectable[0].key;
+
+  const calendar = await loadWorkingCalendar();
+  const end = requestedDate && isDateKey(requestedDate) ? requestedDate : workDateKey(new Date());
+  const dates = recentWorkingDays(end, DAYS_SHOWN, calendar);
+
+  const team = await loadProjectTeams([projectKey]);
+  const userIds = team.map((member) => member.userId);
+  const [logs, leaves] = userIds.length === 0
+    ? [[], []]
+    : await Promise.all([
+        // All of a person's hours count toward their day, not only hours on this project.
+        prisma.worklog.findMany({
+          where: { userId: { in: userIds }, workDate: { in: dates }, deletedAt: null },
+          select: { userId: true, workDate: true, timeSpentSeconds: true, jiraKey: true, comment: true },
+        }),
+        prisma.leaveDay.findMany({
+          where: { userId: { in: userIds }, date: { in: dates } },
+          select: { userId: true, date: true, half: true },
+        }),
+      ]);
+  const leaveByKey = new Map(leaves.map((leave) => [`${leave.userId}:${leave.date}`, leave]));
+
+  const rows = team.map((member) => {
     const cells = dates.map((workDate) => {
-      const entries = logs.filter((log) => log.userId === member.user.id && log.workDate === workDate);
+      const entries = logs.filter((log) => log.userId === member.userId && log.workDate === workDate);
       const seconds = entries.reduce((sum, entry) => sum + entry.timeSpentSeconds, 0);
+      const status = cellStatus(seconds, leaveByKey.get(`${member.userId}:${workDate}`));
       return {
         workDate,
         seconds,
-        label: formatClock(seconds),
-        status: seconds <= 0 ? "missing" : seconds < min ? "under" : seconds > dayTargets(false).targetSeconds ? "over" : "ok",
+        label: status === "leave" && seconds === 0 ? "Nghỉ" : formatClock(seconds),
+        status,
         entries,
       };
     });
-    return { userId: member.user.id, name: member.user.displayName, projectKey: member.projectKey, cells };
+    const totalSeconds = cells.reduce((sum, cell) => sum + cell.seconds, 0);
+    return {
+      userId: member.userId,
+      name: member.name,
+      role: member.role,
+      cells,
+      totalSeconds,
+      totalLabel: formatClock(totalSeconds),
+    };
   });
-  return NextResponse.json({ date, dates, projectKey, rows });
+
+  // Headline numbers for the most recent day in the grid.
+  const lastIndex = dates.length - 1;
+  const summary = {
+    workDate: dates[lastIndex],
+    ok: rows.filter((row) => ["ok", "over"].includes(row.cells[lastIndex]?.status)).length,
+    under: rows.filter((row) => row.cells[lastIndex]?.status === "under").length,
+    missing: rows.filter((row) => row.cells[lastIndex]?.status === "missing").length,
+    leave: rows.filter((row) => row.cells[lastIndex]?.status === "leave").length,
+  };
+
+  return NextResponse.json({ projects: selectable, projectKey, date: end, dates, rows, summary });
 }

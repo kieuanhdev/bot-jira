@@ -88,3 +88,21 @@ export function addWorkingDays(
   }
   return cursor;
 }
+
+/**
+ * The last `count` working days ending at `end` (inclusive when `end` is itself
+ * a working day), oldest first. Weekends and holidays are skipped.
+ */
+export function recentWorkingDays(
+  end: DateKey,
+  count: number,
+  calendar: WorkingCalendar = { holidays: [], weekendDays: DEFAULT_WEEKEND_DAYS }
+): DateKey[] {
+  const days: DateKey[] = [];
+  let cursor = isWorkingDay(end, calendar) ? end : previousWorkingDay(end, calendar);
+  while (days.length < count) {
+    days.push(cursor);
+    cursor = previousWorkingDay(cursor, calendar);
+  }
+  return days.reverse();
+}

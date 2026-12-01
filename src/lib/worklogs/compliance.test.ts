@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { allowedLogDates, previousWorkingDay, resolveEnforcementMode, workDateKey } from "@/lib/date/working-calendar";
+import { allowedLogDates, previousWorkingDay, recentWorkingDays, resolveEnforcementMode, workDateKey } from "@/lib/date/working-calendar";
 import { groupActiveEntries, mapJiraWorklog } from "./map";
 import { applyEnforcement, evaluateWorklogPolicy, hasBlock } from "./policy";
 import { chunkIds, collectChanges, initialSince } from "./sync-plan";
-import { pullWorklogChanges } from "./sync";
+import { syncWorklogFeeds, type WorklogSyncSink } from "./sync";
+import type { MappedWorklog } from "./map";
 import { buildLeadDigest, shouldEscalateMissingLogs, shouldSendWorklogReminder } from "./reminders";
 import { isActivityStale } from "@/lib/issues/activity-stale";
 import { missingBugSections } from "@/lib/issues/bug-template";
@@ -32,6 +33,26 @@ describe("worklog calendar", () => {
     expect(resolveEnforcementMode(new Date("2026-11-29T00:00:00Z"), "")).toBe("warn");
     expect(resolveEnforcementMode(new Date("2026-11-30T00:00:00+07:00"), "")).toBe("block");
     expect(resolveEnforcementMode(new Date("2026-12-01T00:00:00Z"), "warn")).toBe("warn");
+  });
+});
+
+describe("recentWorkingDays", () => {
+  it("ends today on a working day and skips the weekend", () => {
+    expect(recentWorkingDays("2026-12-01", 5)).toEqual([
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-30",
+      "2026-12-01",
+    ]);
+  });
+
+  it("starts from the last working day when the end date is a weekend or holiday", () => {
+    expect(recentWorkingDays("2026-11-29", 2)).toEqual(["2026-11-26", "2026-11-27"]);
+    expect(recentWorkingDays("2026-12-01", 2, { holidays: ["2026-12-01"], weekendDays: [0, 6] })).toEqual([
+      "2026-11-27",
+      "2026-11-30",
+    ]);
   });
 });
 
@@ -96,13 +117,36 @@ describe("worklog sync plan", () => {
     expect(collected.cursor).toBe(20);
   });
 
-  it("drops worklogs from projects outside the catalog and deleted ids stay separate", async () => {
-    const pulled = await pullWorklogChanges({
-      storedCursor: "10",
+  function memorySink() {
+    const state = {
+      rows: [] as MappedWorklog[],
+      deleted: [] as string[],
+      cursors: [] as Array<[string, number]>,
+    };
+    const sink: WorklogSyncSink = {
+      saveUpserts: async (rows) => {
+        state.rows.push(...rows);
+      },
+      saveDeleted: async (ids) => {
+        state.deleted.push(...ids);
+        return ids.length;
+      },
+      saveCursor: async (feed, cursor) => {
+        state.cursors.push([feed, cursor]);
+      },
+    };
+    return { state, sink };
+  }
+
+  it("drops worklogs from projects outside the catalog and keeps each feed's own cursor", async () => {
+    const { state, sink } = memorySink();
+    const result = await syncWorklogFeeds({
+      cursors: { updated: "10", deleted: "10" },
       now: monday,
       knownProjectKeys: new Set(["POS"]),
+      sink,
       transport: {
-        updatedSince: async () => ({ values: [{ worklogId: 5, updatedTime: 11 }], since: 10, until: 11, lastPage: true }),
+        updatedSince: async () => ({ values: [{ worklogId: 5, updatedTime: 11 }, { worklogId: 6, updatedTime: 11 }], since: 10, until: 11, lastPage: true }),
         deletedSince: async () => ({ values: [{ worklogId: 9, updatedTime: 11 }], since: 10, until: 12, lastPage: true }),
         list: async () => [
           {
@@ -124,29 +168,58 @@ describe("worklog sync plan", () => {
         resolveKeys: async () => ({ "100": "POS-12" }),
       },
     });
-    expect(pulled.upserts.map((row) => row.jiraKey)).toEqual(["POS-12"]);
-    expect(pulled.deletedIds).toEqual(["9"]);
-    // The cursor stops at the slower feed so nothing between 11 and 12 is skipped.
-    expect(pulled.cursor).toBe("11");
+    expect(state.rows.map((row) => row.jiraKey)).toEqual(["POS-12"]);
+    expect(state.deleted).toEqual(["9"]);
+    expect(state.cursors).toEqual([["deleted", 12], ["updated", 11]]);
+    expect(result).toMatchObject({ upserted: 1, deleted: 1, caughtUp: true });
   });
 
-  it("does not move the cursor past updated pages left unread after the page cap", async () => {
-    let calls = 0;
-    const pulled = await pullWorklogChanges({
-      storedCursor: "100",
+  it("saves each page before reading the next, so a stopped run keeps its progress", async () => {
+    const { state, sink } = memorySink();
+    let tick = 0;
+    const result = await syncWorklogFeeds({
+      cursors: { updated: "100", deleted: "100" },
       now: monday,
+      sink,
+      timeBudgetMs: 3,
+      clock: () => tick++,
       transport: {
-        updatedSince: async (since) => {
-          calls += 1;
-          return { values: [], since, until: since + 10, lastPage: false };
+        updatedSince: async (since) => ({ values: [{ worklogId: since, updatedTime: since }], since, until: since + 10, lastPage: false }),
+        deletedSince: async (since) => ({ values: [], since, until: 100, lastPage: true }),
+        list: async (ids) => ids.map((id) => ({
+          id: String(id),
+          issueKey: "POS-1",
+          started: "2026-11-30T03:00:00.000+0700",
+          timeSpentSeconds: 600,
+          author: { name: "an" },
+        })),
+        resolveKeys: async () => ({}),
+      },
+    });
+    expect(result.caughtUp).toBe(false);
+    expect(state.rows.map((row) => row.id)).toEqual(["100"]);
+    expect(state.cursors).toEqual([["deleted", 100], ["updated", 110]]);
+  });
+
+  it("falls back to the updated cursor for the deleted feed on the first run after upgrade", async () => {
+    const { state, sink } = memorySink();
+    const seen: number[] = [];
+    await syncWorklogFeeds({
+      cursors: { updated: "500", deleted: null },
+      now: monday,
+      sink,
+      transport: {
+        updatedSince: async (since) => ({ values: [], since, until: since, lastPage: true }),
+        deletedSince: async (since) => {
+          seen.push(since);
+          return { values: [], since, until: since, lastPage: true };
         },
-        deletedSince: async (since) => ({ values: [], since, until: 10_000, lastPage: true }),
         list: async () => [],
         resolveKeys: async () => ({}),
       },
     });
-    expect(calls).toBe(20);
-    expect(pulled.cursor).toBe("300");
+    expect(seen).toEqual([500]);
+    expect(state.cursors).toEqual([["deleted", 500], ["updated", 500]]);
   });
 
   it("ignores deleted rows when grouping a day", () => {
