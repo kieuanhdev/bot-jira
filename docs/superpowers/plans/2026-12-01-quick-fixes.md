@@ -146,8 +146,9 @@ File: `src/app/(app)/worklog/today/today-client.tsx`.
   - `durations` lấy từ `parseJiraDuration(line.timeSpent) ?? 0` theo đúng thứ tự `selected`; `alreadyLoggedSeconds = data?.loggedSeconds ?? 0`.
   - Test: không có log trước (09:00, 11:00, …), có 3h đã log (bắt đầu 12:00), tràn → kẹp 23:00, đúng ngày theo múi giờ VN khi chạy với `TZ=UTC` và `TZ=Asia/Ho_Chi_Minh`.
 - Không đổi API `/api/worklogs/batch`.
-- [ ] Chạy test file mới + test liên quan tới worklog today nếu có.
-- [ ] Commit: `fix(worklog): refresh log-work data after submit and chain start times`
+- Ghi chú khi làm: kẹp giờ bắt đầu ở **18:00** (không phải 23:00), vì `evaluateWorklogPolicy` chặn log bắt đầu sau 18:00 nếu không tick OT. Các dòng còn trong bản nháp lấy lại dữ liệu gợi ý mới nhất theo mã issue sau khi làm mới.
+- [x] Chạy test file mới + test liên quan tới worklog today nếu có.
+- [x] Commit: `fix(worklog): refresh log-work data after submit and chain start times`
 
 QA tay: log 2 dòng 1h → số "Đã log" và thanh tiến độ tăng ngay, không cần tải lại; trên Jira 2 worklog bắt đầu nối tiếp; tab My work → bảng chấm công tuần cập nhật.
 
