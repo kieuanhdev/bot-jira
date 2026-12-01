@@ -238,6 +238,7 @@ describe("M2-03 Bitbucket pagination", () => {
       "getCommitBranches",
       "getDefaultBranch",
       "branchStatus",
+      "branchStatusIncremental",
       "listPullRequests",
       "listOpenPullRequests",
       "getPullRequest",

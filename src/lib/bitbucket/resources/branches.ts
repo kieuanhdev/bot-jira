@@ -8,6 +8,7 @@ import type {
   BbPullRequest,
   BitbucketBranchResponse,
   BranchStatusItem,
+  KnownBranchPr,
   Paged,
 } from "../types";
 import type { BitbucketTransport } from "../transport";
@@ -15,18 +16,50 @@ import { createPullRequestsResource } from "./pull-requests";
 
 const MERGED_STATES = new Set(["MERGED"]);
 
+function latestPrFor(prs: BbPullRequest[], branch: string): BbPullRequest | undefined {
+  const matching = prs.filter((p) => p.fromRef.branch === branch);
+  matching.sort((a, b) => (b.updatedDate ?? b.id) - (a.updatedDate ?? a.id));
+  return matching[0];
+}
+
+function statusItemFromPr(branch: BbBranch, pr: BbPullRequest | undefined): BranchStatusItem {
+  const prState = pr?.state;
+  return {
+    branch,
+    pr,
+    prId: pr?.id,
+    merged: prState != null && MERGED_STATES.has(prState),
+    prState,
+    prDestinationBranch: pr?.toRef?.branch,
+    prTitle: pr?.title,
+    prUrl: pr?.url,
+    prUpdatedAt: pr?.updatedDate ? new Date(pr.updatedDate) : undefined,
+  };
+}
+
+function statusItemFromKnown(branch: BbBranch, known: KnownBranchPr): BranchStatusItem {
+  return {
+    branch,
+    prId: known.prId ?? undefined,
+    merged: known.merged,
+    prState: known.prState ?? undefined,
+    prDestinationBranch: known.prDestinationBranch ?? undefined,
+    prTitle: known.prTitle ?? undefined,
+    prUrl: known.prUrl ?? undefined,
+    prUpdatedAt: known.prUpdatedAt ?? undefined,
+  };
+}
+
 export function createBranchesResource(
   transport: BitbucketTransport,
   options?: {
     listPullRequests?: (repo: string, creds?: BbCreds) => Promise<BbPullRequest[]>;
   }
 ) {
+  const prResource = createPullRequestsResource(transport);
   const getPullRequests =
     options?.listPullRequests ??
-    (async (repo: string, creds?: BbCreds) => {
-      const prResource = createPullRequestsResource(transport);
-      return prResource.listPullRequests(repo, creds);
-    });
+    (async (repo: string, creds?: BbCreds) => prResource.listPullRequests(repo, creds));
 
   return {
     async listBranches(repo: string, creds?: BbCreds): Promise<BbBranch[]> {
@@ -175,6 +208,9 @@ export function createBranchesResource(
      * Determine which branches are not merged into the base branch.
      * Only PRs with state MERGED into the configured base branch count.
      * CLOSED and DECLINED are NOT merged.
+     *
+     * Fetches every PR of the repo (state=ALL); use `branchStatusIncremental` for the
+     * frequent runs.
      */
     async branchStatus(
       repo: string,
@@ -188,24 +224,49 @@ export function createBranchesResource(
 
       return branches
         .filter((b) => b.name !== base)
-        .map((b) => {
-          const matchingPrs = prs.filter((p) => p.fromRef.branch === b.name);
-          matchingPrs.sort((a, bPr) => (bPr.updatedDate ?? bPr.id) - (a.updatedDate ?? a.id));
-          const pr = matchingPrs[0];
-          const prState = pr?.state;
-          const prDestinationBranch = pr?.toRef?.branch;
-          const prMerged = prState != null && MERGED_STATES.has(prState);
-          return {
-            branch: b,
-            pr,
-            merged: prMerged,
-            prState,
-            prDestinationBranch,
-            prTitle: pr?.title,
-            prUrl: pr?.url,
-            prUpdatedAt: pr?.updatedDate ? new Date(pr.updatedDate) : undefined,
-          };
-        });
+        .map((b) => statusItemFromPr(b, latestPrFor(prs, b.name)));
+    },
+
+    /**
+     * Same result as `branchStatus`, but fetches only the OPEN pull requests.
+     * A branch without an open PR keeps the PR facts already stored for it
+     * (`known`); a PR that was OPEN last time and is no longer listed is looked up
+     * by id to learn whether it was merged or declined. Anything unknown is
+     * settled by the periodic full `branchStatus` run.
+     */
+    async branchStatusIncremental(
+      repo: string,
+      known: Map<string, KnownBranchPr>,
+      creds?: BbCreds
+    ): Promise<BranchStatusItem[]> {
+      const [branches, openPrs] = await Promise.all([
+        this.listBranches(repo, creds),
+        prResource.listOpenPullRequests(repo, creds),
+      ]);
+      const base = env.bitbucketBaseBranch;
+      const items: BranchStatusItem[] = [];
+
+      for (const branch of branches.filter((b) => b.name !== base)) {
+        const open = latestPrFor(openPrs, branch.name);
+        if (open) {
+          items.push(statusItemFromPr(branch, open));
+          continue;
+        }
+        const prior = known.get(branch.name);
+        if (!prior || prior.prId == null) {
+          items.push(statusItemFromPr(branch, undefined));
+        } else if (prior.prState !== "OPEN") {
+          items.push(statusItemFromKnown(branch, prior));
+        } else {
+          try {
+            items.push(statusItemFromPr(branch, (await prResource.getPullRequest(repo, prior.prId, creds)) ?? undefined));
+          } catch {
+            // Keep what we knew; the next run or the full reconcile settles it.
+            items.push(statusItemFromKnown(branch, prior));
+          }
+        }
+      }
+      return items;
     },
   };
 }
