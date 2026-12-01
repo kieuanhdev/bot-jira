@@ -161,8 +161,8 @@ QA tay: log 2 dòng 1h → số "Đã log" và thanh tiến độ tăng ngay, kh
   - Loading dùng `Skeleton`; không có kết quả → dòng gợi ý ngắn "Không thấy — nhập đúng mã issue rồi nhấn Enter"; Escape đóng popup và không xóa giá trị; `aria-label="Mã issue"`.
 - `today-client.tsx` (~452–457): thay `<Input …>` của dòng không có `item` bằng `IssueKeyPicker`.
 - Không thêm package. Không đổi `/api/issues/search`.
-- [ ] Typecheck + eslint file mới. Nếu thư mục có test component (vitest + jsdom), thêm test chọn kết quả và gõ tay; nếu dự án không test component kiểu này thì bỏ qua và ghi vào HANDOFF.
-- [ ] Commit: `feat(worklog): search issues when adding a manual log line`
+- [x] Typecheck + eslint file mới. Nếu thư mục có test component (vitest + jsdom), thêm test chọn kết quả và gõ tay; nếu dự án không test component kiểu này thì bỏ qua và ghi vào HANDOFF.
+- [x] Commit: `feat(worklog): search issues when adding a manual log line`
 
 QA tay: "Thêm dòng" → gõ một phần summary → chọn issue → key điền đúng, ghi được; gõ tay key không có trong cache vẫn ghi được; kiểm tra light + dark.
 

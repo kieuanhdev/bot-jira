@@ -11,6 +11,7 @@ import { needsEvidenceNote } from "@/lib/worklogs/suggest";
 import { parseJiraDuration } from "@/lib/worklogs/schema";
 import type { SuggestionItem, SuggestionsPayload } from "@/lib/worklogs/suggestions";
 import { sequentialStartTimes } from "./lib/started-at";
+import { IssueKeyPicker } from "./issue-key-picker";
 import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
@@ -462,13 +463,7 @@ function LineCard({
               <span className="min-w-0 truncate text-sm">{item.summary}</span>
             </div>
           ) : (
-            <Input
-              value={line.jiraKey}
-              onChange={(event) => onChange({ jiraKey: event.target.value.toUpperCase() })}
-              placeholder="Mã issue, ví dụ POS-123"
-              className="h-8 w-48 font-mono"
-              aria-label="Mã issue"
-            />
+            <IssueKeyPicker value={line.jiraKey} onChange={(jiraKey) => onChange({ jiraKey })} />
           )}
           {item && item.sourceLabels.length > 0 ? (
             <div className="flex flex-wrap gap-1">
