@@ -28,8 +28,13 @@ describe("queue registry contract", () => {
       { name: "detect-people-fields", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "reconcile-deleted-issues", updateOptions: { notify: true, expireInSeconds: 900 } },
       { name: "notify-unmerged-prs", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "sync-worklogs", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "worklog-reminder-eod", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "worklog-review-morning", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "worklog-escalate", updateOptions: { notify: true, expireInSeconds: 180 } },
+      { name: "standardization-scan", updateOptions: { notify: true, expireInSeconds: 600 } },
     ]);
-    expect(JOB_NAMES).toHaveLength(20);
+    expect(JOB_NAMES).toHaveLength(25);
   });
 });
 
@@ -50,6 +55,11 @@ describe("queue schedule contract", () => {
       { name: "detect-people-fields", cron: "30 1 * * *", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 2, retryDelay: 60 } },
       { name: "reconcile-deleted-issues", cron: "*/20 * * * *", options: { singletonSeconds: 1140, expireInSeconds: 900, retryLimit: 1, retryDelay: 60 } },
       { name: "notify-unmerged-prs", cron: "20 17 * * *", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 2, retryDelay: 60 } },
+      { name: "sync-worklogs", cron: "*/10 * * * *", options: { singletonSeconds: 540, expireInSeconds: 300, retryLimit: 1, retryDelay: 30 } },
+      { name: "worklog-reminder-eod", cron: "30 17 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
+      { name: "worklog-review-morning", cron: "30 9 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 300, retryLimit: 1, retryDelay: 60 } },
+      { name: "worklog-escalate", cron: "35 9 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 180, retryLimit: 1, retryDelay: 60 } },
+      { name: "standardization-scan", cron: "45 8 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 600, retryLimit: 1, retryDelay: 60 } },
     ]);
   });
 
@@ -68,7 +78,7 @@ describe("queue schedule contract", () => {
     await registerSchedules(boss, 5 * 60_000);
 
     expect(boss.unschedule).toHaveBeenCalledWith("poll-jira");
-    expect(boss.schedule).toHaveBeenCalledTimes(14);
+    expect(boss.schedule).toHaveBeenCalledTimes(19);
     expect(boss.schedule).toHaveBeenNthCalledWith(
       1,
       "poll-jira-dispatch",

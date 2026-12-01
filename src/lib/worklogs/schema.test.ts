@@ -136,8 +136,11 @@ describe("Worklog Schema & Utilities", () => {
       if (!res.success) expect(res.code).toBe("COMMENT_TOO_LONG");
     });
 
-    it("rejects adjustEstimate other than 'leave' in MVP", () => {
-      const res = validateCreateWorklogInput({ ...validPayload, adjustEstimate: "auto" });
+    it("accepts auto, leave, new and manual adjustEstimate modes", () => {
+      expect(validateCreateWorklogInput({ ...validPayload, adjustEstimate: "auto" }).success).toBe(true);
+      expect(validateCreateWorklogInput({ ...validPayload, adjustEstimate: "new", newEstimate: "2h" }).success).toBe(true);
+      expect(validateCreateWorklogInput({ ...validPayload, adjustEstimate: "manual", reduceBy: "30m" }).success).toBe(true);
+      const res = validateCreateWorklogInput({ ...validPayload, adjustEstimate: "set" });
       expect(res.success).toBe(false);
       if (!res.success) expect(res.code).toBe("INVALID_ADJUST_ESTIMATE");
     });

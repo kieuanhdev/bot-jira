@@ -17,6 +17,7 @@ export const KNOWN_TYPES = [
   "release",
   "transition",
   "stale",
+  "worklog",
   "ai",
   "sentry",
   "ci",

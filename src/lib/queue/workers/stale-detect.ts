@@ -6,6 +6,8 @@ import { computeAges } from "@/lib/stale/age";
 import { classifyStale, STALE_REASON_LABELS } from "@/lib/stale/classify";
 import { slaForStatus, slaExceeded } from "@/lib/stale/sla";
 import { APP_TIMEZONE, isWorkingHours, startOfDayInTz } from "@/lib/date";
+import { runActivityStaleScan } from "./activity-stale";
+import { logSwallowed } from "@/lib/logger";
 
 const DONE_STATUSES = ["Done", "Closed", "Resolved", "Cancelled", "Done/In Review"];
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -21,6 +23,10 @@ export async function runStaleDetect(now: Date = new Date()): Promise<WorkerLog>
       stats: { detected: 0, notified: 0, scanned: 0, errors: 0 },
     };
   }
+  await runActivityStaleScan(now).catch((error) => {
+    logSwallowed("stale-detect.activity", error);
+    return null;
+  });
   // Use the most conservative SLA as the pre-filter cutoff so we don't miss
   // any task that might exceed its per-status threshold.
   const minSlaDays = Math.min(

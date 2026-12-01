@@ -25,7 +25,9 @@ import {
   UserCheck,
   BookOpen,
   LogOut,
+  Clock,
 } from "lucide-react";
+import { TodayLogPill } from "@/components/worklogs/today-pill";
 import type { AppSession } from "@/lib/session";
 import { isRealAdmin, isImpersonating } from "@/lib/session-helpers";
 import { ImpersonationBanner } from "@/components/impersonation/impersonation-banner";
@@ -55,6 +57,7 @@ const navGroups: NavGroupDef[] = [
     title: "Công việc",
     items: [
       { href: "/my-work", label: "Việc của tôi", icon: CheckSquare },
+      { href: "/worklog/today", label: "Log work", icon: Clock },
       { href: "/board", label: "Bảng công việc", icon: LayoutGrid },
       { href: "/stale", label: "Task cần xử lý", icon: BarChart3 },
       { href: "/watch", label: "Task theo dõi", icon: Eye },
@@ -239,6 +242,11 @@ export function AppShell({
             </>
           )}
         </div>
+        {!collapsed ? (
+          <div className="border-b px-3 py-2">
+            <TodayLogPill />
+          </div>
+        ) : null}
 
         {/* Nav Links grouped into 3 sections */}
         <nav
@@ -410,6 +418,7 @@ export function AppShell({
             <span className="font-bold tracking-tight text-base text-foreground">Team Task Web</span>
           </div>
           <div className="flex items-center gap-1.5">
+            <TodayLogPill />
             {canImpersonate && (
               <button
                 type="button"

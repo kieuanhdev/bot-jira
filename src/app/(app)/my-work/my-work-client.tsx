@@ -7,6 +7,7 @@ import { myWorkKeys } from "@/lib/query-keys";
 import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
 import { MyWorkKpiCards } from "./components/my-work-kpi-cards";
+import { WeekTimesheet } from "./components/week-timesheet";
 import { MyTasksTab } from "./components/my-tasks-tab";
 import { MyAnalyticsTab } from "./components/my-analytics-tab";
 import { MyTimelineTab } from "./components/my-timeline-tab";
@@ -72,6 +73,8 @@ export function MyWorkClient() {
             </button>
           }
         />
+
+        <WeekTimesheet />
 
         {/* 4 Metric KPI Cards */}
         <MyWorkKpiCards

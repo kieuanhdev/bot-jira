@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { RequirementCode } from "@/lib/issues/standardization";
 import { cn } from "@/lib/utils";
-import { CalendarClock, Check, Clock3, Hash, Layers, UserRoundX, type LucideIcon } from "lucide-react";
+import { CalendarClock, Check, Clock3, FileText, Hash, Layers, Shapes, UserRoundX, type LucideIcon } from "lucide-react";
 import type { StandardizationTask } from "./lib/stale-types";
 import type { StdMissingFilter } from "./lib/stale-utils";
 import { BulkStandardizationAction } from "./stale-standardization-action";
@@ -139,9 +139,11 @@ const METRICS: {
   { code: "WORKLOG", label: "Worklog", icon: Clock3, tone: "bg-info/10 text-info", missing: "Chưa ghi nhận thời gian", done: "Đã có worklog" },
   { code: "FIX_VERSION", label: "Fix Version", icon: Layers, tone: "bg-primary/10 text-primary", missing: "Chưa gán bản phát hành", done: "Đã gán phiên bản" },
   { code: "DUE_DATE", label: "Due date", icon: CalendarClock, tone: "bg-warning/10 text-warning", missing: "Chưa đặt hạn hoàn thành", done: "Đã có hạn hoàn thành" },
+  { code: "ISSUE_TYPE", label: "Loại issue", icon: Shapes, tone: "bg-muted text-muted-foreground", missing: "Loại issue ngoài danh sách cho phép", done: "Loại issue hợp lệ" },
+  { code: "DESCRIPTION", label: "Mô tả", icon: FileText, tone: "bg-danger/10 text-danger", missing: "Mô tả dưới 20 ký tự", done: "Đã có mô tả đủ dài" },
 ];
 
-/** Four clickable toggle cards: they double as the "missing field" filter for the queue below. */
+/** Clickable toggle cards (one per requirement): they double as the "missing field" filter for the queue below. */
 export function StandardizationMetricCards({
   missingCounts,
   stdMissingFilter,
@@ -152,7 +154,7 @@ export function StandardizationMetricCards({
   onToggle: (code: RequirementCode) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Lọc theo tiêu chuẩn còn thiếu">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" role="group" aria-label="Lọc theo tiêu chuẩn còn thiếu">
       {METRICS.map(({ code, label, icon: Icon, tone, missing, done }) => {
         const count = missingCounts[code];
         const active = stdMissingFilter === code;

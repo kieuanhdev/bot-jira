@@ -20,6 +20,15 @@ vi.mock("@/lib/prisma", () => ({
       upsert: mocks.worklogIdempotencyUpsert,
       update: mocks.worklogIdempotencyUpdate,
     },
+    issueCache: { findUnique: vi.fn().mockResolvedValue(null) },
+    worklog: {
+      findMany: vi.fn().mockResolvedValue([]),
+      aggregate: vi.fn().mockResolvedValue({ _sum: { timeSpentSeconds: 0 } }),
+      upsert: vi.fn().mockResolvedValue({}),
+    },
+    projectMember: { findFirst: vi.fn().mockResolvedValue(null) },
+    holiday: { findMany: vi.fn().mockResolvedValue([]) },
+    worklogRequest: { create: vi.fn() },
   },
 }));
 vi.mock("@/lib/jira/client", async (importOriginal) => {
@@ -37,11 +46,15 @@ vi.mock("@/lib/issues/cache", () => ({
 vi.mock("@/lib/audit", () => ({
   audit: mocks.audit,
 }));
-vi.mock("@/lib/user-creds", () => ({
-  userJiraAuth: vi.fn((user: { jiraTokenEnc?: string | null } | null | undefined) =>
-    user?.jiraTokenEnc ? { user: "alice", token: "tok", authMode: "Bearer" } : null
-  ),
-}));
+vi.mock("@/lib/user-creds", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/user-creds")>();
+  return {
+    ...actual,
+    userJiraAuth: vi.fn((user: { jiraTokenEnc?: string | null } | null | undefined) =>
+      user?.jiraTokenEnc ? { user: "alice", token: "tok", authMode: "Bearer" } : null
+    ),
+  };
+});
 
 import { POST } from "./route";
 import { JiraRequestError } from "@/lib/jira/client";

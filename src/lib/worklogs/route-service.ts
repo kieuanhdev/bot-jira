@@ -8,6 +8,9 @@ import { userJiraAuth } from "@/lib/user-creds";
 import { refreshJiraIssueCache } from "@/lib/issues/cache";
 import { audit } from "@/lib/audit";
 import { computeWorklogRequestHash } from "@/lib/worklogs/request-hash";
+import { assessLoggedWork, blockingViolations } from "@/lib/worklogs/context";
+import { mapJiraWorklog } from "@/lib/worklogs/map";
+import { upsertMappedWorklog } from "@/lib/worklogs/persist";
 import {
   validateCreateWorklogInput,
   formatJiraStartedAt,
@@ -34,7 +37,15 @@ export async function handleCreateWorklogRequest(
   // 2. Fetch personal Jira credentials (worklog must be performed under the actor's identity)
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, email: true, jiraUserEnc: true, jiraTokenEnc: true, jiraAuth: true },
+    select: {
+      id: true,
+      email: true,
+      role: true,
+      jiraUsername: true,
+      jiraUserEnc: true,
+      jiraTokenEnc: true,
+      jiraAuth: true,
+    },
   });
   const auth = userJiraAuth(user);
   if (!auth) {
@@ -64,6 +75,7 @@ export async function handleCreateWorklogRequest(
     );
   }
   const input = validation.data;
+  const timeSpentSecondsPreview = parseJiraDuration(input.timeSpent) ?? 0;
   const requestHash = computeWorklogRequestHash(input);
 
   // 4. Idempotency ledger check
@@ -120,6 +132,63 @@ export async function handleCreateWorklogRequest(
     }
   }
 
+  const assessment = await assessLoggedWork({
+    userId: session.user.id,
+    jiraUsername: user?.jiraUsername ?? null,
+    role: user?.role ?? null,
+    jiraKey,
+    comment: input.comment,
+    startedAt: new Date(input.startedAt),
+    timeSpentSeconds: timeSpentSecondsPreview,
+    overtime: input.overtime,
+    overtimeReason: input.overtimeReason,
+  });
+  const blocked = blockingViolations(assessment.violations);
+  if (blocked.length > 0 && input.requestApproval) {
+    const request = await prisma.worklogRequest.create({
+      data: {
+        kind: blocked.some((item) => item.code === "BACKDATE_LIMIT") ? "late_log" : "overtime",
+        userId: session.user.id,
+        jiraKey,
+        startedAt: new Date(input.startedAt),
+        timeSpentSeconds: timeSpentSecondsPreview,
+        comment: input.comment ?? "",
+        reason: input.approvalReason?.trim() || input.overtimeReason?.trim() || blocked[0].message,
+      },
+    });
+    return NextResponse.json(
+      { requestId: request.id, status: "pending", violations: assessment.violations },
+      { status: 202 }
+    );
+  }
+  if (blocked.length > 0) {
+    return NextResponse.json(
+      { error: blocked[0].message, code: "POLICY_VIOLATION", violations: assessment.violations },
+      { status: 422 }
+    );
+  }
+  if (input.adjustEstimate === "new" && input.newEstimate) {
+    const issue = await prisma.issueCache.findUnique({
+      where: { jiraKey },
+      select: { remainingEstimateSeconds: true },
+    });
+    const nextRemaining = parseJiraDuration(input.newEstimate) ?? 0;
+    const currentRemaining = issue?.remainingEstimateSeconds;
+    if (
+      currentRemaining != null &&
+      nextRemaining > currentRemaining &&
+      !input.estimateReason?.trim()
+    ) {
+      return NextResponse.json(
+        {
+          error: "Remaining mới lớn hơn Remaining hiện tại. Cần nhập lý do.",
+          code: "ESTIMATE_REASON_REQUIRED",
+        },
+        { status: 422 }
+      );
+    }
+  }
+
   // Claim idempotency slot
   await prisma.worklogIdempotency.upsert({
     where: { key: input.idempotencyKey },
@@ -152,8 +221,10 @@ export async function handleCreateWorklogRequest(
         timeSpent: input.timeSpent,
         started: formattedStarted,
         comment: input.comment,
+        newEstimate: input.newEstimate,
+        reduceBy: input.reduceBy,
       },
-      "leave"
+      input.adjustEstimate ?? "leave"
     );
 
     jiraWorklogId = worklogRes?.id ? String(worklogRes.id) : null;
@@ -214,6 +285,31 @@ export async function handleCreateWorklogRequest(
     });
   } catch {
     cacheSynced = false;
+  }
+
+  if (jiraWorklogId && timeSpentSeconds) {
+    const mapped = mapJiraWorklog(
+      {
+        id: jiraWorklogId,
+        started: formattedStarted,
+        timeSpentSeconds,
+        comment: input.comment,
+        created: new Date().toISOString(),
+        updated: new Date().toISOString(),
+        author: { name: user?.jiraUsername ?? undefined },
+      },
+      { jiraKey, userId: session.user.id, source: "app" }
+    );
+    if (mapped) await upsertMappedWorklog(mapped).catch(() => null);
+  }
+  const commenter = client as { addComment?: (key: string, body: string) => Promise<unknown> };
+  if (input.estimateReason?.trim() && input.newEstimate && commenter.addComment) {
+    await commenter
+      .addComment(
+        jiraKey,
+        `Điều chỉnh Remaining Estimate thành ${input.newEstimate}. Lý do: ${input.estimateReason.trim()}`
+      )
+      .catch(() => null);
   }
 
   // 7. Audit log (SEC: DO NOT write raw comment!)

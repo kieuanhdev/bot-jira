@@ -5,21 +5,40 @@
  * docs/TASK_STANDARDIZATION_IN_STALE_ANALYSIS_PLAN.md
  */
 
-export type RequirementCode = "ESTIMATION" | "WORKLOG" | "FIX_VERSION" | "DUE_DATE";
+export type RequirementCode =
+  | "ESTIMATION"
+  | "WORKLOG"
+  | "FIX_VERSION"
+  | "DUE_DATE"
+  | "ISSUE_TYPE"
+  | "DESCRIPTION";
 
 export type StandardizationStatus = "complete" | "incomplete" | "unknown";
 
 export type PolicyId = "planned-work" | "maintenance-work" | "default";
 
-export const POLICY_VERSION = "1.0";
+export const POLICY_VERSION = "1.1";
+
+export const VALID_ISSUE_TYPES = new Set([
+  "story",
+  "task",
+  "bug",
+  "sub-task",
+  "subtask",
+  "epic",
+  "defect",
+  "improvement",
+]);
+
+export const MIN_DESCRIPTION_LENGTH = 20;
 
 export const PLANNED_WORK_LABELS = new Set(["flow-feature", "flow-support"]);
 export const MAINTENANCE_WORK_LABELS = new Set(["flow-bug", "flow-defect", "flow-debt"]);
 
 export const POLICY_REQUIREMENTS: Record<PolicyId, RequirementCode[]> = {
-  "planned-work": ["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE"],
-  "maintenance-work": ["WORKLOG", "FIX_VERSION", "DUE_DATE"],
-  default: ["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE"],
+  "planned-work": ["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE", "ISSUE_TYPE", "DESCRIPTION"],
+  "maintenance-work": ["WORKLOG", "FIX_VERSION", "DUE_DATE", "ISSUE_TYPE", "DESCRIPTION"],
+  default: ["ESTIMATION", "WORKLOG", "FIX_VERSION", "DUE_DATE", "ISSUE_TYPE", "DESCRIPTION"],
 };
 
 export const POLICY_NAMES: Record<PolicyId, string> = {
@@ -33,6 +52,8 @@ export const REQUIREMENT_LABELS: Record<RequirementCode, string> = {
   WORKLOG: "Worklog",
   FIX_VERSION: "Fix Version",
   DUE_DATE: "Due date",
+  ISSUE_TYPE: "Loại issue",
+  DESCRIPTION: "Mô tả",
 };
 
 export const REQUIREMENT_DESCRIPTIONS: Record<RequirementCode, string> = {
@@ -40,6 +61,8 @@ export const REQUIREMENT_DESCRIPTIONS: Record<RequirementCode, string> = {
   WORKLOG: "Chưa log Worklog",
   FIX_VERSION: "Thiếu Fix Version",
   DUE_DATE: "Thiếu Due date",
+  ISSUE_TYPE: "Loại issue không thuộc danh sách cho phép",
+  DESCRIPTION: "Mô tả quá ngắn",
 };
 
 export const REQUIREMENT_ACTIONS: Record<RequirementCode, string> = {
@@ -47,6 +70,8 @@ export const REQUIREMENT_ACTIONS: Record<RequirementCode, string> = {
   WORKLOG: "Ghi Worklog",
   FIX_VERSION: "Gán Fix Version",
   DUE_DATE: "Đặt Due date",
+  ISSUE_TYPE: "Đổi sang Story, Task, Bug, Sub-task hoặc Epic",
+  DESCRIPTION: "Viết mô tả ít nhất 20 ký tự",
 };
 
 /**
@@ -57,6 +82,8 @@ export const REQUIREMENT_BULK_FIELDS: Record<RequirementCode, string[]> = {
   WORKLOG: ["worklog"],
   FIX_VERSION: ["fixVersions"],
   DUE_DATE: ["dueDate"],
+  ISSUE_TYPE: ["issueType"],
+  DESCRIPTION: ["description"],
 };
 
 export interface StandardizationInput {
@@ -67,6 +94,8 @@ export interface StandardizationInput {
   fixVersionNames?: string[] | null;
   dueDate?: Date | string | null;
   labels?: string[] | null;
+  issueType?: string | null;
+  description?: string | null;
   isUnknown?: boolean;
 }
 
@@ -182,6 +211,19 @@ export function evaluateStandardization(input: StandardizationInput): Standardiz
           }
         }
         missing.push("DUE_DATE");
+        break;
+      }
+
+      case "ISSUE_TYPE": {
+        const type = (input.issueType ?? "").trim().toLowerCase();
+        if (VALID_ISSUE_TYPES.has(type)) satisfied.push("ISSUE_TYPE");
+        else missing.push("ISSUE_TYPE");
+        break;
+      }
+
+      case "DESCRIPTION": {
+        if ((input.description ?? "").trim().length >= MIN_DESCRIPTION_LENGTH) satisfied.push("DESCRIPTION");
+        else missing.push("DESCRIPTION");
         break;
       }
     }

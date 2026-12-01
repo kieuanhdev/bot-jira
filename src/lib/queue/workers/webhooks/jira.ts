@@ -10,6 +10,9 @@ import { normalizeStatusToGroup } from "@/lib/reports/status";
 import { isJiraNotFound, markIssuesDeleted } from "@/lib/issues/deleted";
 import { listSyncDisabledProjectKeys } from "@/lib/jira/project-catalog";
 import { logSwallowed } from "@/lib/logger";
+import { mapJiraWorklog } from "@/lib/worklogs/map";
+import { loadAuthorUserMap, upsertMappedWorklog } from "@/lib/worklogs/persist";
+import { maybeApplyAutoDueDate } from "@/lib/issues/apply-auto-due-date";
 
 type JiraChangelogItem = {
   field?: string;
@@ -117,6 +120,32 @@ export async function handleJiraWebhook(
 
   const policy = await loadSyncPolicy();
 
+  if (eventName.includes("worklog")) {
+    const page = await jira.getWorklogs(key).catch((error) => {
+      logSwallowed("jira_webhook_worklogs", error, { key });
+      return null;
+    });
+    const authors = await loadAuthorUserMap();
+    let saved = 0;
+    for (const worklog of page?.worklogs ?? []) {
+      const mapped = mapJiraWorklog(worklog, {
+        jiraKey: key,
+        userId: authors.get(worklog.author?.name || worklog.author?.key || "") ?? null,
+        source: "webhook",
+      });
+      if (!mapped) continue;
+      const ok = await upsertMappedWorklog(mapped).then(
+        () => true,
+        (error) => {
+          logSwallowed("jira_webhook_worklog_upsert", error, { key, id: mapped.id });
+          return false;
+        }
+      );
+      if (ok) saved += 1;
+    }
+    return { worklogs: saved, key };
+  }
+
   if (eventName === "jira:issue_deleted") {
     const deleted = await markIssuesDeleted([key]);
     return { deleted: key, rows: deleted };
@@ -203,6 +232,10 @@ export async function handleJiraWebhook(
       }).catch((err) => {
         logSwallowed("jira_webhook_transition_upsert", err, { key });
         return null;
+      });
+      await maybeApplyAutoDueDate(key, toStatus).catch((err) => {
+        logSwallowed("jira_webhook_auto_due", err, { key });
+        return false;
       });
     }
   }

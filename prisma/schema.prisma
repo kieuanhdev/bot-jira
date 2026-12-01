@@ -65,6 +65,8 @@ model User {
   boardMembershipSnapshots JiraBoardMembershipSnapshot[]
   discoveredProjects JiraProject[] @relation("DiscoveredProjects")
   projectMembers ProjectMember[]
+  leaveDays      LeaveDay[]
+  worklogRequests WorklogRequest[] @relation("WorklogRequests")
 
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -102,6 +104,7 @@ model IssueCache {
   dueDate        DateTime?
   timeSpent      Int?
   originalEstimateSeconds Int?
+  remainingEstimateSeconds Int?
   createdAt      DateTime?
   updatedAt      DateTime?
   lastSyncedAt   DateTime      @default(now())
@@ -1054,4 +1057,101 @@ model SentryAnalysis {
   sentryIssue SentryIssueImported @relation(fields: [importId], references: [id], onDelete: Cascade)
 
   @@index([state, requestedAt])
+}
+
+// Local copy of Jira worklogs. Jira stays the source of truth.
+model Worklog {
+  id               String    @id
+  jiraKey          String
+  projectKey       String
+  authorJira       String
+  userId           String?
+  startedAt        DateTime
+  workDate         String
+  timeSpentSeconds Int
+  comment          String    @default("")
+  createdAtJira    DateTime
+  updatedAtJira    DateTime
+  deletedAt        DateTime?
+  source           String    @default("sync")
+  syncedAt         DateTime  @default(now())
+
+  @@index([authorJira, workDate])
+  @@index([userId, workDate])
+  @@index([jiraKey])
+  @@index([projectKey, workDate])
+}
+
+model WorklogRequest {
+  id               String    @id @default(cuid())
+  kind             String
+  userId           String
+  jiraKey          String
+  startedAt        DateTime
+  timeSpentSeconds Int
+  comment          String
+  reason           String
+  status           String    @default("pending")
+  reviewerId       String?
+  reviewedAt       DateTime?
+  jiraWorklogId    String?
+  createdAt        DateTime  @default(now())
+
+  user User @relation("WorklogRequests", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
+model LeaveDay {
+  id     String  @id @default(cuid())
+  userId String
+  date   String
+  half   Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+model Holiday {
+  date String @id
+  name String @default("")
+}
+
+model SprintCommonIssue {
+  id         String  @id @default(cuid())
+  projectKey String
+  sprintName String
+  kind       String
+  jiraKey    String
+  active     Boolean @default(true)
+
+  @@unique([projectKey, sprintName, kind])
+  @@index([projectKey, active])
+}
+
+model WorklogFlag {
+  id        String   @id @default(cuid())
+  userId    String
+  workDate  String
+  kind      String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, workDate, kind])
+  @@index([workDate, kind])
+}
+
+model ComplianceNotice {
+  id          String    @id @default(cuid())
+  kind        String
+  jiraKey     String
+  fingerprint String
+  notifiedAt  DateTime  @default(now())
+  escalatedAt DateTime?
+
+  @@unique([kind, jiraKey, fingerprint])
+  @@index([kind, notifiedAt])
 }

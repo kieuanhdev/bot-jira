@@ -243,7 +243,7 @@ export function BulkFieldInputs({
             <SelectTrigger><SelectValue placeholder="Chọn số điểm" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="NONE">— Chưa chọn —</SelectItem>
-              {[0, 1, 2, 3, 5, 8, 13, 21].map((p) => <SelectItem key={p} value={String(p)}>{p}</SelectItem>)}
+              {[0, 1, 2, 3, 5, 8, 13].map((p) => <SelectItem key={p} value={String(p)}>{p}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

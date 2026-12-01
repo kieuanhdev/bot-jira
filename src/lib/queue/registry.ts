@@ -21,6 +21,13 @@ import {
 } from "./workers/poll-jira";
 import { runReconcileDeletedIssues } from "./workers/reconcile-deleted-issues";
 import { runNotifyUnmergedPrs } from "./workers/notify-unmerged-prs";
+import { runSyncWorklogs } from "./workers/sync-worklogs";
+import {
+  runWorklogEscalate,
+  runWorklogReminderEod,
+  runWorklogReviewMorning,
+} from "./workers/worklog-reminders";
+import { runStandardizationScan } from "./workers/standardization-scan";
 import { runPollPrComments } from "./workers/poll-pr-comments";
 import { runPollWatchedIssues } from "./workers/poll-watched-issues";
 import { runProcessWebhook, type ProcessWebhookJobData } from "./workers/process-webhook";
@@ -186,6 +193,21 @@ export async function registerWorkers(
   );
   await boss.work("notify-unmerged-prs", async () =>
     recordRun("notify-unmerged-prs", () => runNotifyUnmergedPrs())
+  );
+  await boss.work("sync-worklogs", async () => recordRun("sync-worklogs", () => runSyncWorklogs()));
+  // Scheduled runs send no data; an admin "Run" sends { force: true } to skip the time window.
+  const forced = (jobs: Array<{ data?: { force?: boolean } | null }>) => jobs[0]?.data?.force === true;
+  await boss.work<{ force?: boolean }>("worklog-reminder-eod", async (jobs) =>
+    recordRun("worklog-reminder-eod", () => runWorklogReminderEod(new Date(), { force: forced(jobs) }))
+  );
+  await boss.work<{ force?: boolean }>("worklog-review-morning", async (jobs) =>
+    recordRun("worklog-review-morning", () => runWorklogReviewMorning(new Date(), { force: forced(jobs) }))
+  );
+  await boss.work<{ force?: boolean }>("worklog-escalate", async (jobs) =>
+    recordRun("worklog-escalate", () => runWorklogEscalate(new Date(), { force: forced(jobs) }))
+  );
+  await boss.work("standardization-scan", async () =>
+    recordRun("standardization-scan", () => runStandardizationScan())
   );
   await boss.work<ProcessWebhookJobData>("process-webhook", { pollingIntervalSeconds: 0.5 }, async (jobs) => {
     const data = jobs[0]?.data ?? { source: "jira", eventId: "" };

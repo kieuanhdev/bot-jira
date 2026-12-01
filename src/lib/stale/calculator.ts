@@ -273,6 +273,8 @@ export function computeStaleInsights(
     WORKLOG: 0,
     FIX_VERSION: 0,
     DUE_DATE: 0,
+    ISSUE_TYPE: 0,
+    DESCRIPTION: 0,
   };
   const standardizationTasks: StandardizationTask[] = [];
 
@@ -299,6 +301,8 @@ export function computeStaleInsights(
       fixVersionNames: issue.fixVersionNames,
       dueDate: issue.dueDate,
       labels: issue.labels,
+      issueType: issue.type,
+      description: issue.description,
     });
 
     if (stdRes.status === "complete") {

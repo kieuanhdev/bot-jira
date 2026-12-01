@@ -35,6 +35,8 @@ export interface StaleIssueRecord {
   lastSyncedAt: Date | null;
   fixVersionIds: string[];
   fixVersionNames: string[];
+  /** Loaded only for the viewer's own issues (standardization check); omitted elsewhere. */
+  description?: string | null;
 }
 
 export interface StandardizationTask {

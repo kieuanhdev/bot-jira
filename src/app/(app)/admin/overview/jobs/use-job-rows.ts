@@ -43,6 +43,11 @@ export const JOB_LABELS: Record<string, string> = {
   "refresh-board-membership": "Làm mới thành viên board",
   "bulk-op": "Thao tác hàng loạt",
   "process-webhook": "Xử lý webhook",
+  "sync-worklogs": "Đồng bộ worklog",
+  "worklog-reminder-eod": "Nhắc log cuối ngày",
+  "worklog-review-morning": "Rà worklog buổi sáng",
+  "worklog-escalate": "Escalate thiếu log",
+  "standardization-scan": "Quét chuẩn hoá task",
 };
 
 export const HEAVY_JOBS = new Set([

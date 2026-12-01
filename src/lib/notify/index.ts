@@ -12,6 +12,7 @@ export type NotifyType =
   | "release"
   | "transition"
   | "stale"
+  | "worklog"
   | "ai"
   | "sentry"
   | "ci"

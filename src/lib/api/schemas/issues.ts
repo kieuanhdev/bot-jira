@@ -1,4 +1,12 @@
 import { z } from "zod";
+import { isFibonacciPoint } from "@/lib/issues/fibonacci";
+
+const fibonacciPoints = z
+  .number()
+  .int()
+  .nullable()
+  .optional()
+  .refine((value) => value == null || isFibonacciPoint(value), "Story point chỉ nhận 1, 2, 3, 5, 8 hoặc 13.");
 
 // Fields stay optional so the routes keep their own "required" messages.
 export const IssueCommentBodySchema = z.object({ body: z.string().optional() });
@@ -27,7 +35,7 @@ export const IssueCloneBodySchema = z.object({ summary: z.string().optional() })
 
 export const EstimateDecisionBodySchema = z.object({
   decision: z.enum(["accepted", "edited", "rejected"]).optional(),
-  points: z.number().nullable().optional(),
+  points: fibonacciPoints,
 });
 
 export const BranchParamsBodySchema = z.object({
@@ -45,7 +53,7 @@ export const IssuePatchBodySchema = z.object({
   assignee: nullableString,
   labels: z.array(z.string()).optional(),
   priority: z.string().optional(),
-  points: z.number().nullable().optional(),
+  points: fibonacciPoints,
   fixVersions: z.array(z.string()).optional(),
   addFixVersion: z.string().optional(),
   removeFixVersion: z.string().optional(),
