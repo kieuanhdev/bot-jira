@@ -11,6 +11,9 @@ import type {
 /** An in-progress task with no status change for this many business days is "tẩu hỏa nhập ma". */
 export const STALE_BUSINESS_DAYS = 4;
 
+/** The board only counts violations from this date on (December 2026). */
+export const VIOLATIONS_START_DATE: DateKey = "2026-12-01";
+
 export const VIOLATION_KINDS: ViolationKind[] = ["overdue", "no_worklog", "stale", "no_estimate"];
 
 export const VIOLATION_KIND_META: Record<ViolationKind, { label: string; joke: string }> = {
@@ -142,7 +145,8 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
     if (issue.dueDate) {
       const dueKey = input.toKey(issue.dueDate);
       const lateDays = diffDays(dueKey, today);
-      if (lateDays > 0) {
+      // Deadlines that fell before the start date are not penalised.
+      if (lateDays > 0 && dueKey >= VIOLATIONS_START_DATE) {
         items.push({
           ...base,
           kind: "overdue",
@@ -158,7 +162,9 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
 
     const changedAt = issue.statusChangedAt ?? issue.updatedAt;
     if (changedAt) {
-      const changedKey = input.toKey(changedAt);
+      // Idle time only counts from the start date.
+      const rawKey = input.toKey(changedAt);
+      const changedKey = rawKey < VIOLATIONS_START_DATE ? VIOLATIONS_START_DATE : rawKey;
       const idleDays = businessDaysInclusive(addDaysToKey(changedKey, 1), today);
       if (idleDays >= STALE_BUSINESS_DAYS) {
         items.push({
@@ -171,7 +177,7 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
       }
     }
 
-    if (issue.points == null && !isSubTask(issue.type)) {
+    if (today >= VIOLATIONS_START_DATE && issue.points == null && !isSubTask(issue.type)) {
       items.push({
         ...base,
         kind: "no_estimate",
@@ -184,7 +190,8 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
 
   // 2. Worklog violations: every finished working day below the minimum hours.
   const days: DateKey[] = [];
-  for (let cursor = worklogFrom; cursor <= worklogTo; cursor = addDaysToKey(cursor, 1)) {
+  const firstDay = worklogFrom < VIOLATIONS_START_DATE ? VIOLATIONS_START_DATE : worklogFrom;
+  for (let cursor = firstDay; cursor <= worklogTo; cursor = addDaysToKey(cursor, 1)) {
     if (isWorkingDay(cursor, calendar)) days.push(cursor);
   }
   for (const user of input.users) {
