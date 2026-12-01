@@ -52,6 +52,7 @@ model User {
   sentryLastError     String?
 
   preferences NotificationPreference?
+  morningDigestItems MorningDigestItem[]
 
   // Preferred project keys to show on this user's board.
   // Empty => show nothing on the board until they pick some.
@@ -1194,4 +1195,24 @@ model ComplianceNotice {
 
   @@unique([kind, jiraKey, fingerprint])
   @@index([kind, notifiedAt])
+}
+
+// Morning jobs queue their alerts here; the `morning-digest` job sends one
+// notification per user from the unsent rows.
+model MorningDigestItem {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section   String // "self" | "lead"
+  kind      String
+  eventKey  String
+  severity  String    @default("info")
+  title     String
+  body      String    @default("")
+  link      String?
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@unique([userId, eventKey])
+  @@index([sentAt, userId])
 }
