@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { calculateProjectReportMetrics } from "./project-metrics";
 import {
   calculatePortfolioProjectSummary,
@@ -462,6 +462,15 @@ describe("Batch 6.2 - Metrics Separation, Timezone & Empty Data", () => {
   });
 
   describe("Portfolio Rollup Filtering and Sorting", () => {
+    // Due dates in the fixtures are October 2026; health depends on today's date, so pin the clock.
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-10-08T12:00:00.000Z"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it("sorts projects by health severity and filters correctly", () => {
       const summaryAtRisk = calculatePortfolioProjectSummary({
         projectKey: "PRJ-Z",

@@ -19,7 +19,11 @@ vi.mock("@/lib/sentry/scope", () => ({
   assertSentryRowAccess: mocks.assertAccess,
 }));
 
-vi.mock("@/lib/env", () => ({ hasOpenAiConfig: mocks.hasOpenAi }));
+// Keep the real env: other modules loaded by the route (prisma) read it at import time.
+vi.mock("@/lib/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/env")>()),
+  hasOpenAiConfig: mocks.hasOpenAi,
+}));
 vi.mock("@/lib/sentry/creds-for-project", () => ({ sentryCredsForProject: mocks.creds }));
 vi.mock("@/lib/sentry/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/sentry/client")>("@/lib/sentry/client");

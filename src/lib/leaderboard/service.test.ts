@@ -59,6 +59,15 @@ describe("getLeaderboardData", () => {
     expect(result.project).toBeNull();
   });
 
+  it("filters a month in the query and never caps the number of rows", async () => {
+    await getLeaderboardData({ currentUserId: "user-1", timeframe: "month", year: 2026, month: 11 });
+
+    const args = mocks.issueFindMany.mock.calls[0][0];
+    expect(args).not.toHaveProperty("take");
+    expect(args.where.OR).toHaveLength(1); // November 2026 is a past period: done issues only
+    expect(args.where.projectKey).toEqual({ in: ["EPM", "CICM"] });
+  });
+
   it("allows filtering to one mobile project but never to EPB", async () => {
     const selected = await getLeaderboardData({
       currentUserId: "user-1",
