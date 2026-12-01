@@ -39,6 +39,7 @@ export async function POST(req: Request) {
     const body = await response.json();
     results.push({ jiraKey: line.jiraKey, status: response.status, body });
   }
+  // Always 200: the client reads each line's own status/body. A 422 here would hide every per-line reason.
   const failed = results.filter((item) => item.status >= 400);
-  return NextResponse.json({ results, failed: failed.length }, { status: failed.length === results.length ? 422 : 200 });
+  return NextResponse.json({ results, failed: failed.length }, { status: 200 });
 }
