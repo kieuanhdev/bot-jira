@@ -68,9 +68,11 @@ describe("worklog policy", () => {
     statusCategory: "indeterminate",
   };
 
-  it("blocks a generic description and a single log over 8h", () => {
+  it("only warns about a generic or empty description, and blocks a single log over 8h", () => {
     const generic = evaluateWorklogPolicy({ ...base, comment: "coding" });
-    expect(generic.some((item) => item.code === "DESC_GENERIC")).toBe(true);
+    expect(generic.find((item) => item.code === "DESC_GENERIC")?.level).toBe("warn");
+    expect(hasBlock(generic)).toBe(false);
+    expect(hasBlock(evaluateWorklogPolicy({ ...base, comment: "" }))).toBe(false);
     const huge = evaluateWorklogPolicy({ ...base, timeSpentSeconds: 9 * 3600 });
     expect(huge.some((item) => item.code === "SINGLE_LOG_OVER_8H")).toBe(true);
   });
