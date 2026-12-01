@@ -31,7 +31,8 @@ export async function fetchStaleIssues(projects: string[]): Promise<StaleIssueRe
 
 /**
  * Descriptions are omitted from the bulk fetch to keep it light. The
- * standardization check only runs on the viewer's own issues, so load those.
+ * standardization check only runs on the viewer's own issues, so load those,
+ * with the AI's suggested points to offer when the estimate is missing.
  */
 async function attachOwnDescriptions(issues: StaleIssueRecord[], aliases: string[]): Promise<void> {
   const lowered = new Set(aliases.map((alias) => alias.toLowerCase()));
@@ -40,10 +41,14 @@ async function attachOwnDescriptions(issues: StaleIssueRecord[], aliases: string
   if (mine.length === 0) return;
   const rows = await prisma.issueCache.findMany({
     where: { jiraKey: { in: mine.map((issue) => issue.jiraKey) } },
-    select: { jiraKey: true, description: true },
+    select: { jiraKey: true, description: true, aiScore: { select: { points: true } } },
   });
-  const byKey = new Map(rows.map((row) => [row.jiraKey, row.description]));
-  for (const issue of mine) issue.description = byKey.get(issue.jiraKey) ?? null;
+  const byKey = new Map(rows.map((row) => [row.jiraKey, row]));
+  for (const issue of mine) {
+    const row = byKey.get(issue.jiraKey);
+    issue.description = row?.description ?? null;
+    issue.aiPoints = row?.aiScore?.points ?? null;
+  }
 }
 
 export interface StaleUserContext {

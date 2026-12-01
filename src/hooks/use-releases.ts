@@ -83,6 +83,13 @@ export function useCreateRelease() {
   });
 }
 
+/** AI-drafted Markdown changelog for a release; nothing is saved. */
+export function useAiReleaseNotes() {
+  return useMutation({
+    mutationFn: (id: string) => api<{ notes: string }>(`/api/releases/${id}/ai-notes`, { method: "POST" }),
+  });
+}
+
 export function useSaveReleaseNotes() {
   const qc = useQueryClient();
   return useMutation({

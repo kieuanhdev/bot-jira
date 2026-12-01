@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 import { aiProvider } from "@/lib/ai";
 import type { LLMProvider } from "./provider";
 import { AiUnavailableError } from "./errors";
@@ -6,7 +7,7 @@ import { extractJsonObject, withJsonRetry } from "./response-parser";
 export type GenerateJsonOptions = {
   /** Total tries (provider call + parse). Default 2. */
   attempts?: number;
-  /** Per-call provider timeout. Default 30s. */
+  /** Per-call provider timeout. Default AI_TIMEOUT_MS, else 30s. */
   timeoutMs?: number;
   /** Override the provider (tests). Defaults to the app-wide `aiProvider`. */
   provider?: Pick<LLMProvider, "generate">;
@@ -28,7 +29,7 @@ export async function generateJson<T>(
   parse: (obj: unknown) => T,
   opts: GenerateJsonOptions = {}
 ): Promise<T> {
-  const { attempts = 2, timeoutMs = 30_000, provider = aiProvider } = opts;
+  const { attempts = 2, timeoutMs = env.aiTimeoutMs || 30_000, provider = aiProvider } = opts;
   try {
     return await withJsonRetry(
       () => provider.generate(prompt, timeoutMs),

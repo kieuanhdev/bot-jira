@@ -37,6 +37,8 @@ export interface StaleIssueRecord {
   fixVersionNames: string[];
   /** Loaded only for the viewer's own issues (standardization check); omitted elsewhere. */
   description?: string | null;
+  /** Story points the AI suggested (AiScore), loaded with the description. */
+  aiPoints?: number | null;
 }
 
 export interface StandardizationTask {
@@ -71,6 +73,8 @@ export interface StandardizationTask {
   blockedDays: number;
   updatedAt: Date | null;
   lastSyncedAt: Date | null;
+  /** AI-suggested story points, offered as a one-click fill when the estimate is missing. */
+  aiPoints: number | null;
 }
 
 export interface StandardizationSummary {

@@ -93,7 +93,7 @@ export function StdMobileCard({
         <div className="mt-3 flex flex-wrap items-start gap-2">
           {task.missing.includes("ESTIMATION") &&
             estimationLabel !== "Thiếu Estimate" && (
-              <QuickPointsEditor jiraKey={task.jiraKey} />
+              <QuickPointsEditor jiraKey={task.jiraKey} aiPoints={task.aiPoints} />
             )}
           {task.missing.includes("FIX_VERSION") && <QuickFixVersionSelect jiraKey={task.jiraKey} />}
         </div>

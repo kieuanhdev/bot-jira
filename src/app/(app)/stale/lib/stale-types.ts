@@ -102,6 +102,8 @@ export interface StandardizationTask {
   blockedDays: number;
   updatedAt: string | null;
   lastSyncedAt: string | null;
+  /** AI-suggested story points (absent from older API responses). */
+  aiPoints?: number | null;
 }
 
 export interface StandardizationSummary {

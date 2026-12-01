@@ -351,6 +351,7 @@ export function computeStaleInsights(
         blockedDays: ages.blockedDays,
         updatedAt: issue.updatedAt,
         lastSyncedAt: issue.lastSyncedAt,
+        aiPoints: issue.aiPoints ?? null,
       });
     }
   }

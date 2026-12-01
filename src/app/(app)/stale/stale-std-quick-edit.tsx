@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Layers, Loader2 } from "lucide-react";
+import { Check, Layers, Loader2, Wand2 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { issuesKeys, staleKeys } from "@/lib/query-keys";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,8 +38,12 @@ function useQuickPatch(jiraKey: string) {
   return { patch, pending, error };
 }
 
-/** Inline Story Points entry: type a number and press Enter (or the tick) to save to Jira. */
-export function QuickPointsEditor({ jiraKey }: { jiraKey: string }) {
+/**
+ * Inline Story Points entry: type a number and press Enter (or the tick) to
+ * save to Jira. When the AI already suggested points, a chip fills them in;
+ * the user still confirms with the tick.
+ */
+export function QuickPointsEditor({ jiraKey, aiPoints = null }: { jiraKey: string; aiPoints?: number | null }) {
   const [value, setValue] = useState("");
   const { patch, pending, error } = useQuickPatch(jiraKey);
   const points = Number(value);
@@ -88,6 +92,18 @@ export function QuickPointsEditor({ jiraKey }: { jiraKey: string }) {
           )}
         </button>
       </div>
+      {aiPoints != null && aiPoints > 0 && value === "" && (
+        <button
+          type="button"
+          onClick={() => setValue(String(aiPoints))}
+          disabled={pending}
+          aria-label={`Điền ${aiPoints} points theo gợi ý AI cho ${jiraKey}`}
+          className="mt-1 flex cursor-pointer items-center gap-1 text-2xs text-muted-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Wand2 className="h-3 w-3" aria-hidden />
+          AI gợi ý {aiPoints} points
+        </button>
+      )}
       {error && (
         <p className="mt-1 max-w-40 text-2xs leading-4 text-destructive" role="alert">
           {error}

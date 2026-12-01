@@ -35,6 +35,11 @@ function int(name: string, fallback: number): number {
   return parseVar(name, intSchema, fallback);
 }
 
+/** A number that may have decimals (same parser as `int`, named for intent). */
+function num(name: string, fallback: number): number {
+  return parseVar(name, intSchema, fallback);
+}
+
 function bool(name: string, fallback = false): boolean {
   const schema = z.string().transform((s) => ["1", "true", "yes", "on"].includes(s.toLowerCase()));
   return parseVar(name, schema, fallback);
@@ -194,6 +199,17 @@ export const env = {
   // Ask the gateway for JSON mode (response_format json_object). Turned off
   // automatically for the process when the gateway rejects the field.
   aiJsonMode: bool("AI_JSON_MODE", true),
+  // Per-request limits for the gateway. AI_TIMEOUT_MS unset (0) keeps the
+  // built-in timeouts (25s background, 30s interactive). When raising it for a
+  // slow local model, a job tries twice per task: keep batch × 2 × timeout
+  // under the job expiry (ai-score 300s) or raise AI_CONCURRENCY.
+  aiTimeoutMs: int("AI_TIMEOUT_MS", 0),
+  aiMaxTokens: int("AI_MAX_TOKENS", 1536),
+  aiTemperature: num("AI_TEMPERATURE", 0.2),
+  // Background AI jobs (ai-score, ai-type-check): tasks per run and how many
+  // run at once. A local GPU server can usually take 2-4 parallel requests.
+  aiBatchSize: int("AI_BATCH_SIZE", 5),
+  aiConcurrency: int("AI_CONCURRENCY", 1),
   // Comma-separated allowed point values, e.g. "1,2,3,5,8,13"
   pointScale: str("POINT_SCALE", "1,2,3,5,8,13"),
   // When true, the ai-score cron auto-scores new unscored issues.
