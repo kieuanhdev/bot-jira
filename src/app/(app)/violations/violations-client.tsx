@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import {
-  AlarmClockOff,
   CalendarX2,
   Check,
   ChevronDown,
@@ -14,7 +13,6 @@ import {
   RotateCw,
   ScrollText,
   ShieldCheck,
-  Skull,
   Swords,
 } from "lucide-react";
 import { api, getErrorMessage } from "@/lib/api-client";
@@ -45,15 +43,11 @@ import { JiraAvatar } from "@/components/jira-avatar";
 const KIND_ICON = {
   overdue: Flame,
   no_worklog: ScrollText,
-  stale: Skull,
-  no_estimate: AlarmClockOff,
 } satisfies Record<ViolationKind, typeof Flame>;
 
 const KIND_TONE: Record<ViolationKind, MetricTone> = {
   overdue: "danger",
   no_worklog: "warning",
-  stale: "info",
-  no_estimate: "neutral",
 };
 
 const LEVEL_BADGE: Record<ViolationLevelId, "warning" | "danger" | "info" | "neutral"> = {
@@ -210,7 +204,7 @@ export function ViolationsClient() {
       <PageHeader
         icon={Gavel}
         title="Án Phạt Tông Môn - Danh Sách Tội Trạng"
-        description="Đạo hữu trễ hẹn độ kiếp, quên ghi chép bế quan, tẩu hỏa nhập ma. Chỉ trưởng nhóm và chưởng môn xem được."
+        description="Đạo hữu trễ hẹn độ kiếp hoặc quên ghi chép bế quan. Chỉ trưởng nhóm và chưởng môn xem được."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -242,7 +236,7 @@ export function ViolationsClient() {
         {data ? (
           <p className="text-xs text-muted-foreground">
             <CalendarX2 className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-            Log work: {data.worklogFrom} → {data.worklogTo} · Task trễ/ngâm/thiếu điểm: tính đến hôm nay
+            Log work: {data.worklogFrom} → {data.worklogTo} · Task trễ hạn: tính đến hôm nay
             {data.scope === "projects" ? ` · Dự án: ${data.scopeProjects.join(", ")}` : ""}
           </p>
         ) : null}
@@ -252,7 +246,7 @@ export function ViolationsClient() {
         <ErrorState message={getErrorMessage(error)} onRetry={() => void refetch()} retryDisabled={isFetching} />
       ) : (
         <>
-          <MetricGrid columns={5}>
+          <MetricGrid columns={3}>
             <MetricCard
               label="Đạo hữu vi phạm"
               value={data ? `${data.summary.violators}/${data.summary.members}` : "-"}

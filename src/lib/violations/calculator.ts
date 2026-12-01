@@ -1,4 +1,4 @@
-import { addDaysToKey, businessDaysInclusive, diffDays, type DateKey } from "@/lib/date";
+import { addDaysToKey, diffDays, type DateKey } from "@/lib/date";
 import { isWorkingDay, type WorkingCalendar } from "@/lib/date/working-calendar";
 import { dayTargets, formatClock } from "@/lib/worklogs/policy";
 import type {
@@ -8,13 +8,10 @@ import type {
   ViolationLevel,
 } from "./types";
 
-/** An in-progress task with no status change for this many business days is "tẩu hỏa nhập ma". */
-export const STALE_BUSINESS_DAYS = 4;
-
 /** The board only counts violations from this date on (December 2026). */
 export const VIOLATIONS_START_DATE: DateKey = "2026-12-01";
 
-export const VIOLATION_KINDS: ViolationKind[] = ["overdue", "no_worklog", "stale", "no_estimate"];
+export const VIOLATION_KINDS: ViolationKind[] = ["overdue", "no_worklog"];
 
 export const VIOLATION_KIND_META: Record<ViolationKind, { label: string; joke: string }> = {
   overdue: {
@@ -24,14 +21,6 @@ export const VIOLATION_KIND_META: Record<ViolationKind, { label: string; joke: s
   no_worklog: {
     label: "Bế quan quên ghi chép",
     joke: "Tu luyện cả ngày nhưng không lưu vào Ngọc Giản, coi như công cốc.",
-  },
-  stale: {
-    label: "Tẩu hỏa nhập ma",
-    joke: "Nhập định quá lâu không động tĩnh, nghi ngờ đã lạc vào huyễn cảnh.",
-  },
-  no_estimate: {
-    label: "Chưa đo lường linh khí",
-    joke: "Tự ý hành động mà không lượng sức mình.",
   },
 };
 
@@ -87,14 +76,9 @@ export interface ViolationIssue {
   jiraKey: string;
   projectKey: string;
   summary: string;
-  type: string;
-  status: string;
   statusCategory: string;
   assigneeJira: string | null;
   dueDate: Date | null;
-  statusChangedAt: Date | null;
-  updatedAt: Date | null;
-  points: number | null;
 }
 
 export interface ViolationLeave {
@@ -113,17 +97,15 @@ export interface CalculateViolationsInput {
   /** Inclusive worklog window; days after `worklogTo` are never checked. */
   worklogFrom: DateKey;
   worklogTo: DateKey;
-  /** Today's date key, used for overdue and stale age. */
+  /** Today's date key, used for overdue age. */
   today: DateKey;
   /** Converts a Date to a calendar key in the app timezone. */
   toKey: (value: Date) => DateKey;
 }
 
 function emptyCounts(): Record<ViolationKind, number> {
-  return { overdue: 0, no_worklog: 0, stale: 0, no_estimate: 0 };
+  return { overdue: 0, no_worklog: 0 };
 }
-
-const isSubTask = (type: string) => /sub[\s-]?task/i.test(type);
 
 export function calculateViolations(input: CalculateViolationsInput): MemberViolations[] {
   const { calendar, worklogFrom, worklogTo, today } = input;
@@ -134,7 +116,7 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
   const leaveByKey = new Map(input.leaves.map((leave) => [`${leave.userId}:${leave.date}`, leave]));
   const itemsByUser = new Map<string, ViolationItem[]>(input.users.map((user) => [user.id, []]));
 
-  // 1. Task-based violations (current snapshot).
+  // 1. Overdue tasks (current snapshot).
   for (const issue of input.issues) {
     if (issue.statusCategory === "done") continue;
     const userId = issue.assigneeJira ? byAlias.get(issue.assigneeJira.toLowerCase()) : undefined;
@@ -155,36 +137,6 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
           date: dueKey,
         });
       }
-    }
-
-    // Stale / missing-points checks only make sense for work that has actually started.
-    if (issue.statusCategory !== "indeterminate") continue;
-
-    const changedAt = issue.statusChangedAt ?? issue.updatedAt;
-    if (changedAt) {
-      // Idle time only counts from the start date.
-      const rawKey = input.toKey(changedAt);
-      const changedKey = rawKey < VIOLATIONS_START_DATE ? VIOLATIONS_START_DATE : rawKey;
-      const idleDays = businessDaysInclusive(addDaysToKey(changedKey, 1), today);
-      if (idleDays >= STALE_BUSINESS_DAYS) {
-        items.push({
-          ...base,
-          kind: "stale",
-          detail: `"${issue.status}" ${idleDays} ngày làm việc chưa nhúc nhích`,
-          amount: idleDays,
-          date: changedKey,
-        });
-      }
-    }
-
-    if (today >= VIOLATIONS_START_DATE && issue.points == null && !isSubTask(issue.type)) {
-      items.push({
-        ...base,
-        kind: "no_estimate",
-        detail: "Đang làm nhưng chưa có Story Point",
-        amount: 0,
-        date: null,
-      });
     }
   }
 
