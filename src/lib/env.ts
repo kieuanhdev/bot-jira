@@ -195,6 +195,8 @@ export const env = {
   pointScale: str("POINT_SCALE", "1,2,3,5,8,13"),
   // When true, the ai-score cron auto-scores new unscored issues.
   aiAutoScore: bool("AI_AUTO_SCORE", false),
+  // When true, the ai-type-check cron asks the LLM whether finished tasks were classified correctly.
+  aiTypeCheck: bool("AI_TYPE_CHECK", false),
 
   // Stale detection — legacy global threshold (kept for backward compat).
   staleDays: int("STALE_DAYS", 7),

@@ -24,6 +24,7 @@ export type JobFilter = "all" | "failing" | "running" | "stuck" | "never";
 
 export const JOB_LABELS: Record<string, string> = {
   "ai-score": "Chấm điểm AI",
+  "ai-type-check": "Kiểm tra phân loại task (AI)",
   "capture-project-report-snapshots": "Chụp snapshot báo cáo",
   "check-branches": "Kiểm tra nhánh",
   "deliver-notifications": "Gửi thông báo",

@@ -18,6 +18,7 @@ describe("queue registry contract", () => {
       { name: "parse-comment-branches", updateOptions: { notify: true, expireInSeconds: 120 } },
       { name: "poll-pr-comments", updateOptions: { notify: true, expireInSeconds: 180 } },
       { name: "ai-score", updateOptions: { notify: true, expireInSeconds: 300 } },
+      { name: "ai-type-check", updateOptions: { notify: true, expireInSeconds: 600 } },
       { name: "sentry-import", updateOptions: { notify: true, expireInSeconds: 120 } },
       { name: "stale-detect", updateOptions: { notify: true, expireInSeconds: 300 } },
       { name: "bulk-op", updateOptions: { notify: true, expireInSeconds: 3600 } },
@@ -34,7 +35,7 @@ describe("queue registry contract", () => {
       { name: "worklog-escalate", updateOptions: { notify: true, expireInSeconds: 180 } },
       { name: "standardization-scan", updateOptions: { notify: true, expireInSeconds: 600 } },
     ]);
-    expect(JOB_NAMES).toHaveLength(25);
+    expect(JOB_NAMES).toHaveLength(26);
   });
 });
 
@@ -47,6 +48,7 @@ describe("queue schedule contract", () => {
       { name: "parse-comment-branches", cron: "*/5 * * * *", options: { singletonSeconds: 240, expireInSeconds: 120, retryLimit: 2, retryDelay: 30 } },
       { name: "poll-pr-comments", cron: "*/15 * * * *", options: { singletonSeconds: 840, expireInSeconds: 900, retryLimit: 1, retryDelay: 30 } },
       { name: "ai-score", cron: "*/10 * * * *", options: { singletonSeconds: 540, expireInSeconds: 300, retryLimit: 2, retryDelay: 30 } },
+      { name: "ai-type-check", cron: "*/30 * * * *", options: { singletonSeconds: 1500, expireInSeconds: 600, retryLimit: 1, retryDelay: 60 } },
       { name: "sentry-import", cron: "*/5 * * * *", options: { singletonSeconds: 240, expireInSeconds: 120, retryLimit: 3, retryDelay: 30, retryBackoff: true } },
       { name: "stale-detect", cron: "30 8 * * 1-5", options: { tz: "Asia/Ho_Chi_Minh", singletonSeconds: 3600, expireInSeconds: 1800, retryLimit: 2, retryDelay: 60 } },
       { name: "deliver-notifications", cron: "* * * * *", options: { singletonSeconds: 55, expireInSeconds: 60, retryLimit: 3, retryDelay: 15, retryBackoff: true } },
@@ -78,7 +80,7 @@ describe("queue schedule contract", () => {
     await registerSchedules(boss, 5 * 60_000);
 
     expect(boss.unschedule).toHaveBeenCalledWith("poll-jira");
-    expect(boss.schedule).toHaveBeenCalledTimes(19);
+    expect(boss.schedule).toHaveBeenCalledTimes(20);
     expect(boss.schedule).toHaveBeenNthCalledWith(
       1,
       "poll-jira-dispatch",
