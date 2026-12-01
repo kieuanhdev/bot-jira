@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ClipboardCheck, Clock, GitCommitHorizontal, Plus, Sparkles, Trash2, Users } from "lucide-react";
+import { ChevronDown, ClipboardCheck, Clock, GitCommitHorizontal, Plus, Sparkles, Trash2, Users, Wand2 } from "lucide-react";
 import { api, describeErrorBody, getErrorMessage } from "@/lib/api-client";
 import { cn, safeRandomUUID } from "@/lib/utils";
 import { formatClock } from "@/lib/worklogs/policy";
@@ -11,6 +11,7 @@ import { needsEvidenceNote } from "@/lib/worklogs/suggest";
 import { parseJiraDuration } from "@/lib/worklogs/schema";
 import type { SuggestionItem, SuggestionsPayload } from "@/lib/worklogs/suggestions";
 import { sequentialStartTimes } from "./lib/started-at";
+import { applyAiComments } from "./lib/ai-comments";
 import { IssueKeyPicker } from "./issue-key-picker";
 import { PageContainer } from "@/components/shared/page-container";
 import { PageHeader } from "@/components/shared/page-header";
@@ -36,12 +37,16 @@ type Line = {
   included: boolean;
   timeSpent: string;
   comment: string;
+  /** The description was written by AI and the user has not edited it since. */
+  aiComment: boolean;
   overtime: boolean;
   overtimeReason: string;
   adjust: EstimateAdjustment;
   error: string | null;
   suggestion: SuggestionItem | null;
 };
+
+type AiCommentsResult = { workDate: string; comments: Record<string, string> };
 
 type BatchResult = {
   results: Array<{ jiraKey: string; status: number; body: { error?: string; violations?: Array<{ level: string; message: string }>; issues?: Array<{ path: string; message: string }> } }>;
@@ -73,6 +78,7 @@ function linesFrom(data: SuggestionsPayload): Line[] {
     included: item.suggestedSeconds > 0,
     timeSpent: item.suggestedTimeSpent,
     comment: item.suggestedComment,
+    aiComment: false,
     overtime: false,
     overtimeReason: "",
     adjust: DEFAULT_ESTIMATE_ADJUSTMENT,
@@ -88,6 +94,7 @@ function blankLine(): Line {
     included: true,
     timeSpent: "",
     comment: "",
+    aiComment: false,
     overtime: false,
     overtimeReason: "",
     adjust: DEFAULT_ESTIMATE_ADJUSTMENT,
@@ -180,6 +187,23 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
     onError: (error) => setMessage({ tone: "warning", text: `Không gửi được: ${getErrorMessage(error)}` }),
   });
 
+  const aiComments = useMutation({
+    mutationFn: () =>
+      api<AiCommentsResult>("/api/worklogs/suggestions/ai-comments", { method: "POST", body: { date: workDate } }),
+    onSuccess: (result) => {
+      // The user switched day while the AI was writing: these descriptions belong to the other day.
+      if (result.workDate !== workDate) return;
+      const { lines: next, applied } = applyAiComments(lines, result.comments);
+      if (applied > 0) setLines(next);
+      setMessage(
+        applied > 0
+          ? { tone: "success", text: `AI đã viết mô tả cho ${applied} dòng. Xem lại trước khi ghi.` }
+          : { tone: "warning", text: "AI không có mô tả mới: chưa thấy commit, PR hay comment, hoặc bạn đã tự sửa mô tả." }
+      );
+    },
+    onError: (error) => setMessage({ tone: "warning", text: `AI chưa viết được mô tả: ${getErrorMessage(error)}` }),
+  });
+
   const declareLeave = useMutation({
     mutationFn: (half: boolean) => api("/api/worklogs/leave", { method: "POST", body: { date: workDate, half } }),
     onSuccess: async (_result, half) => {
@@ -248,6 +272,17 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
               <Button type="button" variant="ghost" size="sm" className="cursor-pointer" onClick={() => void reload()}>
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
                 Gợi ý lại
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+                disabled={aiComments.isPending || lines.length === 0}
+                onClick={() => aiComments.mutate()}
+              >
+                <Wand2 className="h-4 w-4" aria-hidden="true" />
+                {aiComments.isPending ? "AI đang viết…" : "AI viết mô tả"}
               </Button>
               {canViewTeam ? (
                 <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -535,10 +570,16 @@ function LineCard({
 
       <Textarea
         value={line.comment}
-        onChange={(event) => onChange({ comment: event.target.value })}
+        onChange={(event) => onChange({ comment: event.target.value, aiComment: false })}
         placeholder="Mô tả việc đã làm (ít nhất 15 ký tự, 3 từ)"
         rows={2}
       />
+      {line.aiComment ? (
+        <p className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+          AI viết từ commit, PR và comment của bạn. Xem lại trước khi ghi.
+        </p>
+      ) : null}
 
       {item && item.commits.length > 0 ? (
         <div>
