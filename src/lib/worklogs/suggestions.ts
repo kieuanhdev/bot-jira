@@ -50,6 +50,8 @@ export type SuggestionsPayload = {
   minSeconds: number;
   budgetSeconds: number;
   onLeave: boolean;
+  /** Leave declared for this day, if any, so the page can offer to undo it. */
+  leave: "half" | "full" | null;
   items: SuggestionItem[];
 };
 
@@ -89,7 +91,14 @@ export async function buildWorklogSuggestions(
   const [inProgress, transitions, comments, branchLinks, dayLogs, common, leave] = await Promise.all([
     hasJira
       ? prisma.issueCache.findMany({
-          where: { deletedAt: null, assigneeJira: { in: aliases }, status: { contains: "Progress", mode: "insensitive" } },
+          // Only tasks that entered In Progress by the end of the viewed day: a task
+          // started today must not show up when looking at an earlier day.
+          where: {
+            deletedAt: null,
+            assigneeJira: { in: aliases },
+            status: { contains: "Progress", mode: "insensitive" },
+            OR: [{ statusChangedAt: null }, { statusChangedAt: { lt: end } }],
+          },
           select: { jiraKey: true },
           take: 20,
         })
@@ -242,5 +251,5 @@ export async function buildWorklogSuggestions(
     item.suggestedSeconds > 0 ? 0 : item.sources.includes("logged") ? 1 : item.sources.includes("sprint_common") ? 3 : 2;
   items.sort((a, b) => rank(a) - rank(b) || b.suggestedSeconds - a.suggestedSeconds || a.jiraKey.localeCompare(b.jiraKey));
 
-  return { workDate, allowedDates, loggedSeconds, targetSeconds, minSeconds, budgetSeconds, onLeave, items };
+  return { workDate, allowedDates, loggedSeconds, targetSeconds, minSeconds, budgetSeconds, onLeave, leave: leave ? (leave.half ? "half" : "full") : null, items };
 }
