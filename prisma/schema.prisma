@@ -1145,10 +1145,11 @@ model WorklogRequest {
 }
 
 model LeaveDay {
-  id     String  @id @default(cuid())
-  userId String
-  date   String
-  half   Boolean @default(false)
+  id         String  @id @default(cuid())
+  userId     String
+  date       String
+  half       Boolean @default(false)
+  offSeconds Int?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

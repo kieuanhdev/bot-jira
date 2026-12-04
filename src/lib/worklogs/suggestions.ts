@@ -3,7 +3,7 @@ import { APP_TIMEZONE, zonedMidnight } from "@/lib/date";
 import { allowedLogDates, workDateKey } from "@/lib/date/working-calendar";
 import { jiraUsernameAliases } from "@/lib/user-creds";
 import { loadWorkingCalendar } from "./context";
-import { dayTargets } from "./policy";
+import { dayTargets, isFullLeave, leaveKind, leaveOffSeconds, type LeaveKind } from "./policy";
 import { fetchIssueCommits, mapLimit } from "./commits";
 import {
   SOURCE_LABELS,
@@ -51,7 +51,8 @@ export type SuggestionsPayload = {
   budgetSeconds: number;
   onLeave: boolean;
   /** Leave declared for this day, if any, so the page can offer to undo it. */
-  leave: "half" | "full" | null;
+  leave: LeaveKind | null;
+  leaveOffSeconds: number;
   items: SuggestionItem[];
 };
 
@@ -220,8 +221,8 @@ export async function collectWorklogSuggestions(
   const issueByKey = new Map(issues.map((issue) => [issue.jiraKey, issue]));
   const mineByKey = new Map(mine.map((row) => [row.jiraKey, row._sum.timeSpentSeconds ?? 0]));
 
-  const onLeave = Boolean(leave && !leave.half);
-  const { minSeconds, targetSeconds } = dayTargets(Boolean(leave?.half));
+  const onLeave = isFullLeave(leave);
+  const { minSeconds, targetSeconds } = dayTargets(leave);
   const loggedSeconds = dayLogs.reduce((sum, row) => sum + row.timeSpentSeconds, 0);
   const budgetSeconds = onLeave ? 0 : Math.max(0, targetSeconds - loggedSeconds);
 
@@ -264,7 +265,18 @@ export async function collectWorklogSuggestions(
     item.suggestedSeconds > 0 ? 0 : item.sources.includes("logged") ? 1 : item.sources.includes("sprint_common") ? 3 : 2;
   items.sort((a, b) => rank(a) - rank(b) || b.suggestedSeconds - a.suggestedSeconds || a.jiraKey.localeCompare(b.jiraKey));
 
-  const payload: SuggestionsPayload = { workDate, allowedDates, loggedSeconds, targetSeconds, minSeconds, budgetSeconds, onLeave, leave: leave ? (leave.half ? "half" : "full") : null, items };
+  const payload: SuggestionsPayload = {
+    workDate,
+    allowedDates,
+    loggedSeconds,
+    targetSeconds,
+    minSeconds,
+    budgetSeconds,
+    onLeave,
+    leave: leaveKind(leave),
+    leaveOffSeconds: leaveOffSeconds(leave),
+    items,
+  };
   const order = new Map(items.map((item, index) => [item.jiraKey, index]));
   const sortedActivities = [...activities.values()].sort(
     (a, b) => (order.get(a.jiraKey) ?? 0) - (order.get(b.jiraKey) ?? 0)

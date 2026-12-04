@@ -4,7 +4,7 @@ import { getSession } from "@/lib/session";
 import { isDateKey } from "@/lib/date";
 import { recentWorkingDays, workDateKey } from "@/lib/date/working-calendar";
 import { loadWorkingCalendar } from "@/lib/worklogs/context";
-import { dayTargets } from "@/lib/worklogs/policy";
+import { dayTargets, isFullLeave, type LeaveLike } from "@/lib/worklogs/policy";
 import { formatClock } from "@/lib/worklogs/daily";
 import { loadExcludedMembers, loadProjectTeams } from "@/lib/worklogs/team";
 import { narrowToSelectedProjects } from "@/lib/worklogs/project-scope";
@@ -13,9 +13,9 @@ const DAYS_SHOWN = 5;
 
 type CellStatus = "ok" | "under" | "missing" | "over" | "leave";
 
-function cellStatus(seconds: number, leave: { half: boolean } | undefined): CellStatus {
-  if (leave && !leave.half) return "leave";
-  const { minSeconds, targetSeconds } = dayTargets(Boolean(leave?.half));
+function cellStatus(seconds: number, leave: LeaveLike): CellStatus {
+  if (isFullLeave(leave)) return "leave";
+  const { minSeconds, targetSeconds } = dayTargets(leave);
   if (seconds <= 0) return "missing";
   if (seconds < minSeconds) return "under";
   if (seconds > targetSeconds) return "over";
@@ -75,7 +75,7 @@ export async function GET(req: Request) {
         }),
         prisma.leaveDay.findMany({
           where: { userId: { in: userIds }, date: { in: dates } },
-          select: { userId: true, date: true, half: true },
+          select: { userId: true, date: true, half: true, offSeconds: true },
         }),
       ]);
   const leaveByKey = new Map(leaves.map((leave) => [`${leave.userId}:${leave.date}`, leave]));

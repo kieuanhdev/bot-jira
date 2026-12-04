@@ -1,6 +1,6 @@
 import { addDaysToKey, diffDays, type DateKey } from "@/lib/date";
 import { isWorkingDay, type WorkingCalendar } from "@/lib/date/working-calendar";
-import { dayTargets, formatClock } from "@/lib/worklogs/policy";
+import { dayTargets, formatClock, isFullLeave } from "@/lib/worklogs/policy";
 import type {
   MemberViolations,
   ViolationItem,
@@ -85,6 +85,7 @@ export interface ViolationLeave {
   userId: string;
   date: string;
   half: boolean;
+  offSeconds?: number | null;
 }
 
 export interface CalculateViolationsInput {
@@ -150,9 +151,9 @@ export function calculateViolations(input: CalculateViolationsInput): MemberViol
     const items = itemsByUser.get(user.id)!;
     for (const workDate of days) {
       const leave = leaveByKey.get(`${user.id}:${workDate}`);
-      if (leave && !leave.half) continue;
+      if (isFullLeave(leave)) continue;
       const seconds = input.loggedSeconds.get(`${user.id}:${workDate}`) ?? 0;
-      const { minSeconds } = dayTargets(Boolean(leave?.half));
+      const { minSeconds } = dayTargets(leave);
       if (seconds >= minSeconds) continue;
       items.push({
         kind: "no_worklog",

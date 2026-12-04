@@ -115,6 +115,19 @@ describe("buildWorklogSuggestions", () => {
     const result = await buildWorklogSuggestions("u1", null, now);
     expect(result.onLeave).toBe(true);
     expect(result.leave).toBe("full");
+    expect(result.leaveOffSeconds).toBe(8 * 3600);
     expect(result.items.every((item) => item.suggestedSeconds === 0)).toBe(true);
+  });
+
+  it("reduces target and budget for early leave", async () => {
+    mocks.leave.mockResolvedValue({ half: true, offSeconds: 2 * 3600 });
+    const result = await buildWorklogSuggestions("u1", null, now);
+    expect(result.onLeave).toBe(false);
+    expect(result.leave).toBe("early");
+    expect(result.leaveOffSeconds).toBe(2 * 3600);
+    expect(result.targetSeconds).toBe(6 * 3600);
+    expect(result.minSeconds).toBe(5.25 * 3600);
+    // 1h already logged on POS-3, so 5h remaining for the 6h target.
+    expect(result.budgetSeconds).toBe(5 * 3600);
   });
 });

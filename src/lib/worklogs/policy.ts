@@ -84,17 +84,46 @@ export function formatClock(seconds: number): string {
   return `${hours}h${String(minutes).padStart(2, "0")}`;
 }
 
-export function dayTargets(halfDay: boolean): { minSeconds: number; targetSeconds: number } {
-  return halfDay
-    ? { minSeconds: HALF_DAY_MIN_SECONDS, targetSeconds: HALF_DAY_TARGET_SECONDS }
-    : { minSeconds: MIN_SECONDS, targetSeconds: TARGET_SECONDS };
+export type LeaveLike = { half: boolean; offSeconds?: number | null } | null | undefined;
+export type LeaveKind = "full" | "half" | "early";
+
+export function leaveOffSeconds(leave: LeaveLike): number {
+  if (!leave) return 0;
+  if (leave.offSeconds != null) {
+    return Math.max(0, Math.min(TARGET_SECONDS, Math.round(leave.offSeconds)));
+  }
+  return leave.half ? HALF_DAY_TARGET_SECONDS : TARGET_SECONDS;
+}
+
+export function isFullLeave(leave: LeaveLike): boolean {
+  return leaveOffSeconds(leave) >= TARGET_SECONDS;
+}
+
+export function leaveKind(leave: LeaveLike): LeaveKind | null {
+  const off = leaveOffSeconds(leave);
+  if (off <= 0) return null;
+  if (off >= TARGET_SECONDS) return "full";
+  if (off === HALF_DAY_TARGET_SECONDS) return "half";
+  return "early";
+}
+
+export function dayTargets(leaveOrHalfDay: boolean | LeaveLike): { minSeconds: number; targetSeconds: number } {
+  if (typeof leaveOrHalfDay === "boolean") {
+    return leaveOrHalfDay
+      ? { minSeconds: HALF_DAY_MIN_SECONDS, targetSeconds: HALF_DAY_TARGET_SECONDS }
+      : { minSeconds: MIN_SECONDS, targetSeconds: TARGET_SECONDS };
+  }
+  const off = leaveOffSeconds(leaveOrHalfDay);
+  const targetSeconds = Math.max(0, TARGET_SECONDS - off);
+  const minSeconds = Math.round((targetSeconds * MIN_SECONDS) / TARGET_SECONDS);
+  return { minSeconds, targetSeconds };
 }
 
 export function dayStatus(
   seconds: number,
-  halfDay = false
+  leaveOrHalfDay: boolean | LeaveLike = false
 ): "under" | "ok" | "over" {
-  const { minSeconds, targetSeconds } = dayTargets(halfDay);
+  const { minSeconds, targetSeconds } = dayTargets(leaveOrHalfDay);
   if (seconds > targetSeconds) return "over";
   if (seconds < minSeconds) return "under";
   return "ok";

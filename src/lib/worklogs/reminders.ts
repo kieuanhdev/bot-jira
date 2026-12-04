@@ -1,8 +1,9 @@
-import { dayTargets } from "./policy";
+import { dayTargets, isFullLeave, type LeaveLike } from "./policy";
 
 export type ReminderDecisionInput = {
   loggedSeconds: number;
   halfDay?: boolean;
+  leave?: LeaveLike;
   isWorkingDay: boolean;
   remindersEnabled: boolean;
   hasJiraCredential: boolean;
@@ -14,7 +15,9 @@ export function shouldSendWorklogReminder(input: ReminderDecisionInput): boolean
   if (!input.remindersEnabled) return false;
   if (!input.hasJiraCredential) return false;
   if (input.alreadySent) return false;
-  return input.loggedSeconds < dayTargets(Boolean(input.halfDay)).minSeconds;
+  if (isFullLeave(input.leave)) return false;
+  const minSeconds = input.leave ? dayTargets(input.leave).minSeconds : dayTargets(Boolean(input.halfDay)).minSeconds;
+  return input.loggedSeconds < minSeconds;
 }
 
 export function shouldEscalateMissingLogs(input: {

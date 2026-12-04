@@ -116,7 +116,7 @@ export async function getViolationsData(
           }),
           prisma.leaveDay.findMany({
             where: { userId: { in: userIds }, date: { gte: worklogFrom, lte: worklogTo } },
-            select: { userId: true, date: true, half: true },
+            select: { userId: true, date: true, half: true, offSeconds: true },
           }),
         ]);
 

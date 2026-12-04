@@ -108,6 +108,7 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
   const [date, setDate] = useState<string | null>(null);
   // Edits are kept per day so switching days does not mix lines.
   const [drafts, setDrafts] = useState<Record<string, Line[]>>({});
+  const [earlyHours, setEarlyHours] = useState("2");
   const [message, setMessage] = useState<{ tone: "success" | "warning"; text: string } | null>(null);
 
   const query = useQuery({
@@ -205,11 +206,22 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
   });
 
   const declareLeave = useMutation({
-    mutationFn: (half: boolean) => api("/api/worklogs/leave", { method: "POST", body: { date: workDate, half } }),
-    onSuccess: async (_result, half) => {
+    mutationFn: (payload: { half: boolean } | { offHours: number }) =>
+      api("/api/worklogs/leave", { method: "POST", body: { date: workDate, ...payload } }),
+    onSuccess: async (_result, payload) => {
+      let text: string;
+      if ("offHours" in payload) {
+        const offSec = Math.round(payload.offHours * 3600);
+        const targetSec = Math.max(0, 8 * 3600 - offSec);
+        text = `Đã khai về sớm ${formatClock(offSec)} ${dayLabel(workDate)}. Mục tiêu còn ${formatClock(targetSec)}.`;
+      } else {
+        text = payload.half
+          ? `Đã khai nghỉ nửa ngày ${dayLabel(workDate)}. Mục tiêu còn 4h.`
+          : `Đã khai nghỉ cả ngày ${dayLabel(workDate)}.`;
+      }
       setMessage({
         tone: "success",
-        text: half ? `Đã khai nghỉ nửa ngày ${dayLabel(workDate)}. Mục tiêu còn 4h.` : `Đã khai nghỉ cả ngày ${dayLabel(workDate)}.`,
+        text,
       });
       setDrafts((prev) => {
         const next = { ...prev };
@@ -218,6 +230,7 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
       });
       await queryClient.invalidateQueries({ queryKey: ["worklogs"] });
     },
+    onError: (error) => setMessage({ tone: "warning", text: `Không khai báo được: ${getErrorMessage(error)}` }),
   });
 
   const undoLeave = useMutation({
@@ -321,7 +334,13 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
               <FeedbackBanner tone="info">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Bạn đã khai nghỉ {data.leave === "half" ? "nửa ngày (mục tiêu 4h)" : "cả ngày, không cần log"} {dayLabel(workDate)}. Khai nhầm?
+                    Bạn đã khai{" "}
+                    {data.leave === "full"
+                      ? "nghỉ cả ngày, không cần log"
+                      : data.leave === "half"
+                        ? "nghỉ nửa ngày (mục tiêu 4h)"
+                        : `về sớm ${formatClock(data.leaveOffSeconds)} (mục tiêu ${formatClock(data.targetSeconds)})`}{" "}
+                    {dayLabel(workDate)}. Khai nhầm?
                   </span>
                   <Button
                     type="button"
@@ -368,11 +387,11 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
             </div>
 
             {!data.leave ? (
-              <div className="space-y-2 rounded-lg border border-border bg-card p-4">
+              <div className="space-y-3 rounded-lg border border-border bg-card p-4">
                 <div>
-                  <p className="text-sm font-medium">Báo nghỉ phép ngày {dayLabel(workDate)}</p>
+                  <p className="text-sm font-medium">Báo nghỉ phép / về sớm ngày {dayLabel(workDate)}</p>
                   <p className="text-xs text-muted-foreground">
-                    Chỉ bấm khi bạn thật sự nghỉ ngày này. Khai nhầm thì bấm «Hủy khai nghỉ» để hoàn lại.
+                    Chỉ bấm khi bạn thật sự nghỉ hoặc về sớm ngày này. Khai nhầm thì bấm «Hủy khai nghỉ» để hoàn lại.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -382,7 +401,7 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
                     size="sm"
                     className="cursor-pointer"
                     disabled={declareLeave.isPending}
-                    onClick={() => declareLeave.mutate(true)}
+                    onClick={() => declareLeave.mutate({ half: true })}
                   >
                     Nghỉ nửa ngày (log 4h)
                   </Button>
@@ -392,9 +411,58 @@ export function TodayWorklogClient({ canViewTeam = false }: { canViewTeam?: bool
                     size="sm"
                     className="cursor-pointer"
                     disabled={declareLeave.isPending}
-                    onClick={() => declareLeave.mutate(false)}
+                    onClick={() => declareLeave.mutate({ half: false })}
                   >
                     Nghỉ cả ngày (không cần log)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={declareLeave.isPending}
+                    onClick={() => declareLeave.mutate({ offHours: 1 })}
+                  >
+                    Về sớm 1h (log 7h)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={declareLeave.isPending}
+                    onClick={() => declareLeave.mutate({ offHours: 2 })}
+                  >
+                    Về sớm 2h (log 6h)
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs text-muted-foreground">Hoặc về sớm tuỳ chọn:</span>
+                  <Input
+                    type="number"
+                    min={0.5}
+                    max={7.5}
+                    step={0.5}
+                    value={earlyHours}
+                    onChange={(e) => setEarlyHours(e.target.value)}
+                    className="h-8 w-20 tabular-nums"
+                    aria-label="Số giờ về sớm"
+                  />
+                  <span className="text-xs text-muted-foreground">giờ</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={
+                      declareLeave.isPending ||
+                      !Number.isFinite(Number(earlyHours)) ||
+                      Number(earlyHours) < 0.5 ||
+                      Number(earlyHours) > 7.5
+                    }
+                    onClick={() => declareLeave.mutate({ offHours: Number(earlyHours) })}
+                  >
+                    Xác nhận về sớm
                   </Button>
                 </div>
               </div>

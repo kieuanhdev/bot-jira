@@ -62,7 +62,7 @@ describe("calculateViolations", () => {
     expect(out[0].items[0].date).toBe("2026-12-08");
   });
 
-  it("skips full leave days and relaxes half days", () => {
+  it("skips full leave days and relaxes half and early-leave days", () => {
     const out = calculateViolations({
       ...base,
       leaves: [
@@ -72,6 +72,21 @@ describe("calculateViolations", () => {
       loggedSeconds: new Map([["u1:2026-12-09", 4 * 3600]]),
     });
     expect(out).toHaveLength(0);
+
+    const earlyOut = calculateViolations({
+      ...base,
+      leaves: [
+        { userId: "u1", date: "2026-12-08", half: true, offSeconds: 2 * 3600 },
+        { userId: "u1", date: "2026-12-09", half: true, offSeconds: 2 * 3600 },
+      ],
+      loggedSeconds: new Map([
+        ["u1:2026-12-08", 5.25 * 3600],
+        ["u1:2026-12-09", 5 * 3600],
+      ]),
+    });
+    expect(earlyOut).toHaveLength(1);
+    expect(earlyOut[0].items).toHaveLength(1);
+    expect(earlyOut[0].items[0].date).toBe("2026-12-09");
   });
 
   it("reports overdue tasks only, ignoring done and other people's tasks", () => {

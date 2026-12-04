@@ -4,7 +4,7 @@ import { APP_TIMEZONE } from "@/lib/date";
 import { isWorkingDay, previousWorkingDay, workDateKey } from "@/lib/date/working-calendar";
 import { loadWorkingCalendar } from "@/lib/worklogs/context";
 import { formatClock, getDailyTotals } from "@/lib/worklogs/daily";
-import { dayTargets } from "@/lib/worklogs/policy";
+import { dayTargets, isFullLeave } from "@/lib/worklogs/policy";
 import { buildLeadDigest, shouldEscalateMissingLogs, shouldSendWorklogReminder } from "@/lib/worklogs/reminders";
 import { notifyUser } from "@/lib/notify";
 import { digestItemExists, queueDigestItem } from "@/lib/notify/morning-digest-store";
@@ -40,13 +40,13 @@ async function reminderUsers() {
 async function minimumsByDate(userIds: string[], dates: string[]): Promise<(userId: string, date: string) => number | null> {
   const leaves = await prisma.leaveDay.findMany({
     where: { userId: { in: userIds }, date: { in: dates } },
-    select: { userId: true, date: true, half: true },
+    select: { userId: true, date: true, half: true, offSeconds: true },
   });
-  const byKey = new Map(leaves.map((leave) => [`${leave.userId}:${leave.date}`, leave.half]));
+  const byKey = new Map(leaves.map((leave) => [`${leave.userId}:${leave.date}`, leave]));
   return (userId, date) => {
-    const half = byKey.get(`${userId}:${date}`);
-    if (half === false) return null;
-    return dayTargets(Boolean(half)).minSeconds;
+    const leave = byKey.get(`${userId}:${date}`);
+    if (isFullLeave(leave)) return null;
+    return dayTargets(leave).minSeconds;
   };
 }
 
@@ -80,6 +80,7 @@ export async function runWorklogReminderEod(now = new Date(), options: ReminderR
     if (!shouldSendWorklogReminder({
       loggedSeconds: logged,
       halfDay: Boolean(leave?.half),
+      leave,
       isWorkingDay: true,
       remindersEnabled: remindersEnabled(user.preferences?.disabledTypes),
       hasJiraCredential: true,
@@ -118,12 +119,13 @@ export async function runWorklogReviewMorning(now = new Date(), options: Reminde
     const totals = await getDailyTotals(user.id, previous, previous);
     const logged = totals[0]?.seconds ?? 0;
     const leave = await prisma.leaveDay.findUnique({ where: { userId_date: { userId: user.id, date: previous } } });
-    if (leave && !leave.half) continue;
+    if (isFullLeave(leave)) continue;
     const eventKey = `worklog-morning:${user.id}:${previous}`;
     const already = await digestItemExists(user.id, eventKey);
     if (!shouldSendWorklogReminder({
       loggedSeconds: logged,
       halfDay: Boolean(leave?.half),
+      leave,
       isWorkingDay: true,
       remindersEnabled: remindersEnabled(user.preferences?.disabledTypes),
       hasJiraCredential: true,
